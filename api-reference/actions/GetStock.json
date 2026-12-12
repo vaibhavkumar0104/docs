@@ -1,0 +1,152 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GetStock",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `GetStock`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Item Stock by Shortcode",
+        "description": "Returns current stock quantity per item for a firm, optionally filtered by godown and category godown.\n\nNo authentication: the servlet branch and handler check no token, session or password.\n\nStock is `sum(amount * cr_dr * -1)` over all voucher rows of the firm (no date filter) whose unit is not `Rupee`, for items with `created_from = 0`, grouped by item purchase ledger and keyed by item shortcode. Items with no movement are not listed.\n\nRead-only.\n\nResponse is a JSON object printed with `Content-Type: text/html;charset=UTF-8`, always status 200. Errors are returned inside `Response` under the key `Error`. Unknown shortcodes are listed as `\"<shortcode>\": \"item not found\"` alongside the stock entries. If none of the given shortcodes is found, the code throws a NullPointerException (on the still-null id list) and returns `Error: some technical issue::...` together with the `item not found` entries.\n\nHandler: `APIServlet.java` → `GetStock.getItemStock`.\n\nPOST with the same query/form parameters also works: the servlet handles GET and POST identically.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GetStock"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "firm",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Firm name (`acc_firm.name`). Not found: `{\"Error\": \" Firm not Found !\"}`."
+          },
+          {
+            "name": "item_short_code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated item shortcodes, or `all` (case-insensitive; once `all` is seen the rest of the list is ignored). Missing: NullPointerException → `Error`."
+          },
+          {
+            "name": "godown",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Godown name in the firm, or `all` (case-insensitive) for all godowns. Missing or unknown: `{\"Error\": \" Godown not Found !<godown>\"}` (prints `null` when missing)."
+          },
+          {
+            "name": "categorygodown",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Category godown name, or `all` (case-sensitive: `ALL` is looked up as a name). Anything from the first `?` onward is discarded. Missing: NullPointerException → `Error`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON object with one key, `Response`.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetStockResponse"
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "Stock found",
+                    "value": {
+                      "Response": {
+                        "YRN30": 420.5,
+                        "YRN40": 88
+                      }
+                    }
+                  },
+                  "partial": {
+                    "summary": "One unknown shortcode",
+                    "value": {
+                      "Response": {
+                        "XYZ": "item not found",
+                        "YRN30": 420.5
+                      }
+                    }
+                  },
+                  "noGodown": {
+                    "summary": "Unknown godown",
+                    "value": {
+                      "Response": {
+                        "Error": " Godown not Found !Main Store"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Inventory & Stock"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "GetStockResponse": {
+        "type": "object",
+        "required": [
+          "Response"
+        ],
+        "properties": {
+          "Response": {
+            "type": "object",
+            "description": "Keys are item shortcodes. Value is the stock quantity (number), or the string `item not found` for a requested shortcode that does not exist in the firm. On error, key `Error` holds the message: ` Firm not Found !`, ` Godown not Found !<name>`, ` Category Godown not Found !<name>`, `some technical issue::<message>`.",
+            "properties": {
+              "Error": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": {
+              "type": [
+                "number",
+                "string"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

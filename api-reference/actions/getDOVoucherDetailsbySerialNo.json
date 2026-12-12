@@ -1,0 +1,532 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getDOVoucherDetailsbySerialNo",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getDOVoucherDetailsbySerialNo`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Dispatch Order Details By Serial Number",
+        "description": "Looks up a Dispatch Order (DO) by book and serial number and returns, per pending item, the order quantities and the pending takas available in a godown, for building a Delivery Challan.\n\n**No authentication.** The servlet and handler check no token, session or secret; anyone who can reach `/APIServlet` can call this action.\n\n**Asynchronous.** The servlet replies at once with `{\"message\":\"Success\",\"data\":\"Success\"}`; the work runs on a new background thread, which then POSTs the result as JSON (`Content-Type: application/json`) to `requestURL` (see the callback). The callback body is `uniqueId` plus `message`, `data` and `error` from the result; on failure `message` is the result's message (normally `Error`, but `Invalid Godown` for an unknown godown). The connection is cast to `HttpsURLConnection`, so **only `https://` URLs work**: an `http://` URL, a malformed or missing URL, or a failing endpoint is only logged on the server; there is no retry and the client is never told. The server posts to whatever URL the caller supplies.\n\n**Request parsing:** all seven fields are read in one block with `getString(...).trim()`, in the order `requestURL`, `uniqueId`, `firmname`, `voucherBookName`, `godown_name`, `serialNo`, `voucherBookNameDC`. The first missing field silently leaves it and every later field null; no error is returned synchronously. A missing `requestURL` means the result is never delivered.\n\n**Background work** (`AppAPI.getDOVoucherDetailsbySerialNo2`): checks each field (`Firm not found!`, `Voucher Book not found`, `godownName not found!`, `Serial No not found.` for a missing or non-numeric `serialNo`, `DC Voucher Book not found`); firm by `acc_firm.name`; DO book and DC book by `acc_voucher_book.name` **without a firm filter** (first match); the DO by book name + serial + firm (`Serial number not found`); godown by name within the firm. If the DO has no pending lines, `data` is the text `The following DO has been completely fulfilled`. Otherwise `data` has `itemDetailsList` and `voucherCommonDetails`; the last row from `FirmServiceImpl.getDOdetailUsingDOid` is treated as the header row. The DC book's properties `SO Tag Filter in Q Press Popup`, `Auto Filter Taka To Selected Grade` and `Show Finish Checking Taka Only` change the taka filter.\n\nRead-only. The only synchronous error is an unreadable body (`readFromJsonObject`), returned as HTTP 200 with `message: \"Error\"`.\n\nHandler: `APIServlet.java` → `AppAPI.getDOVoucherDetailsbySerialNo`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getDOVoucherDetailsbySerialNo"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DOVoucherDetailsRequest"
+              },
+              "example": {
+                "requestURL": "https://client.example.com/erp/callback",
+                "uniqueId": "req-0001",
+                "firmname": "ABC Textiles",
+                "voucherBookName": "Dispatch Order",
+                "godown_name": "Main Godown",
+                "serialNo": "152",
+                "voucherBookNameDC": "DC Finish"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. `Success` means only that the background job was started, even when fields were missing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AsyncAck"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "accepted": {
+                    "summary": "Accepted",
+                    "value": {
+                      "message": "Success",
+                      "data": "Success"
+                    }
+                  },
+                  "badJson": {
+                    "summary": "Body is not JSON",
+                    "value": {
+                      "error": "A JSONObject text must begin with '{' at character 0",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "callbacks": {
+          "result": {
+            "{$request.body#/requestURL}": {
+              "post": {
+                "summary": "Result delivered to requestURL",
+                "description": "Sent once by the background thread. The server logs the response and ignores it.",
+                "requestBody": {
+                  "required": true,
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/DOVoucherDetailsCallback"
+                      },
+                      "examples": {
+                        "success": {
+                          "summary": "Pending items",
+                          "value": {
+                            "uniqueId": "req-0001",
+                            "message": "Success",
+                            "data": {
+                              "itemDetailsList": [
+                                {
+                                  "takasDetails": [
+                                    {
+                                      "taka_no": "17",
+                                      "meter": "102.5",
+                                      "lot_no": "L-1021",
+                                      "grade": "A",
+                                      "band": null
+                                    }
+                                  ],
+                                  "availableStock": 102.5,
+                                  "sorowid": "881",
+                                  "dorowid": "1290",
+                                  "itemLevelRemark": null,
+                                  "item": "Rayon 60",
+                                  "itemCreatedFrom": null,
+                                  "P1": "Red",
+                                  "P2": "A",
+                                  "P3": null,
+                                  "so": "SO-45",
+                                  "SOBookNameWithSrNo": "Sales Order-45",
+                                  "orderQty": "500",
+                                  "dispQty": "200.0",
+                                  "balqty": "300",
+                                  "quantity": "300.0",
+                                  "unit": "Mtrs",
+                                  "total": "31500.0"
+                                }
+                              ],
+                              "voucherCommonDetails": {
+                                "voucherLevelRemark": null,
+                                "transport": "VRL",
+                                "SalesOrderVoucherBookName_serNo_Date": "Sales Order-45  SO Date : 2026-11-01",
+                                "customerPOLedgerId": "3301",
+                                "customerName": "Shree Fabrics",
+                                "dispatchOrderSerialNo": "152",
+                                "dispatchOrderBookName": "Dispatch Order"
+                              }
+                            }
+                          }
+                        },
+                        "fulfilled": {
+                          "summary": "Nothing pending",
+                          "value": {
+                            "uniqueId": "req-0001",
+                            "message": "Success",
+                            "data": "The following DO has been completely fulfilled"
+                          }
+                        },
+                        "badGodown": {
+                          "summary": "Unknown godown",
+                          "value": {
+                            "uniqueId": "req-0001",
+                            "message": "Invalid Godown",
+                            "error": "Invalid godown name : Godown X"
+                          }
+                        },
+                        "notFound": {
+                          "summary": "Serial not found",
+                          "value": {
+                            "uniqueId": "req-0001",
+                            "message": "Error",
+                            "error": "Serial number not found"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "responses": {
+                  "200": {
+                    "description": "Any response; the server only logs it."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Sales & Dispatch"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DOVoucherDetailsRequest": {
+        "type": "object",
+        "properties": {
+          "requestURL": {
+            "type": "string",
+            "format": "uri",
+            "description": "HTTPS URL that receives the result."
+          },
+          "uniqueId": {
+            "type": "string",
+            "description": "Caller's correlation id, echoed in the callback."
+          },
+          "firmname": {
+            "type": "string",
+            "description": "`acc_firm.name`."
+          },
+          "voucherBookName": {
+            "type": "string",
+            "description": "Dispatch Order voucher book name."
+          },
+          "godown_name": {
+            "type": "string",
+            "description": "Godown to list pending takas from."
+          },
+          "serialNo": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "DO serial number; parsed as integer, 0 or non-numeric is rejected in the background."
+          },
+          "voucherBookNameDC": {
+            "type": "string",
+            "description": "Delivery Challan voucher book whose properties control taka filtering."
+          }
+        },
+        "required": [
+          "requestURL",
+          "uniqueId",
+          "firmname",
+          "voucherBookName",
+          "godown_name",
+          "serialNo",
+          "voucherBookNameDC"
+        ]
+      },
+      "AsyncAck": {
+        "type": "object",
+        "description": "Immediate acknowledgement. The real result is delivered later to `requestURL` (see the operation description).",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "DOVoucherDetailsCallback": {
+        "type": "object",
+        "description": "Result of the DO lookup.",
+        "properties": {
+          "uniqueId": {
+            "type": "string",
+            "description": "Echo of the request's `uniqueId`."
+          },
+          "message": {
+            "type": "string",
+            "description": "`Success`, or `Error` when `error` is set."
+          },
+          "data": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "itemDetailsList": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "takasDetails": {
+                          "type": "array",
+                          "description": "Pending takas in `godown_name` that match the item (design `shortcode-name`, category godown of the DO, colour/band, and grade/tags/finish-checking when the DC book's properties ask for it).",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "taka_no": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "meter": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "lot_no": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "grade": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ],
+                                "description": "Grade name (lookup of the taka's grade id)."
+                              },
+                              "band": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            }
+                          }
+                        },
+                        "availableStock": {
+                          "type": "number",
+                          "description": "Sum of `meter` over `takasDetails`."
+                        },
+                        "sorowid": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "dorowid": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "itemLevelRemark": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "item": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "itemCreatedFrom": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "P1": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "description": "Colour/property 1 value name."
+                        },
+                        "P2": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "P3": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "so": {
+                          "type": "string",
+                          "description": "`<SO book shortcode>-<SO number>`."
+                        },
+                        "SOBookNameWithSrNo": {
+                          "type": "string"
+                        },
+                        "orderQty": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "dispQty": {
+                          "type": "string",
+                          "description": "Java `Double.toString`, e.g. `120.0`."
+                        },
+                        "balqty": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "quantity": {
+                          "type": "string",
+                          "description": "DO balance quantity, `Double.toString`."
+                        },
+                        "unit": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "total": {
+                          "type": "string",
+                          "description": "`quantity * rate`, plus item tax %, plus SGST/CGST/IGST %, as `Double.toString`."
+                        }
+                      }
+                    }
+                  },
+                  "voucherCommonDetails": {
+                    "type": "object",
+                    "description": "Values may be null.",
+                    "properties": {
+                      "voucherLevelRemark": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "destination": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "tod": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "transport": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "SalesOrderVoucherBookName_serNo_Date": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "customerPOLedgerId": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "customerName": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "dispatchOrderSerialNo": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "dispatchOrderBookName": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "itemDetailsList",
+                  "voucherCommonDetails"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "The following DO has been completely fulfilled"
+                ]
+              }
+            ]
+          },
+          "error": {
+            "type": "string",
+            "description": "Present only on failure."
+          }
+        },
+        "required": [
+          "uniqueId",
+          "message"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,40 @@
+---
+title: 'Installation'
+description: 'Install what you need to run the MobiOfficeHQ ERP API docs on your machine'
+---
+
+## Requirements
+
+- **Node.js 20.17 or later.** Node.js 25 is not supported; use an LTS version. Check with `node --version`.
+- **Git**, to clone this repository.
+
+## Get the docs
+
+```bash
+git clone https://github.com/vaibhavkumar0104/docs.git
+cd docs
+```
+
+## Install the Mintlify CLI
+
+The docs site is built with the Mintlify CLI (package name `mint`).
+
+<Tabs>
+  <Tab title="npm (recommended)">
+    ```bash
+    npm i -g mint
+    ```
+    If this fails with a permissions error, your Node.js is installed system-wide. Use the corepack option instead, or install Node.js with a version manager such as nvm.
+  </Tab>
+  <Tab title="corepack + pnpm (no global install)">
+    Node.js ships with corepack, which can run pnpm without installing anything globally:
+    ```bash
+    corepack pnpm@9 --version
+    ```
+    You then run the CLI through pnpm, as shown in [Running locally](/guides/running).
+  </Tab>
+</Tabs>
+
+<Warning>
+  On Debian and Ubuntu, the `npm` installed by the system package (`apt install npm`, version 9.2.0) can fail with `EINTEGRITY ... integrity checksum failed` even though the package is fine. Use the corepack option, or install Node.js and npm with nvm.
+</Warning>

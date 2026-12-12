@@ -1,0 +1,233 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appmissingpunchrequest",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appmissingpunchrequest`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Approve or Reject Missing Punch",
+        "description": "Approves or rejects pending (unapproved) employee punch records for the firm in the token.\n\nThe user in the token needs the `HR.MissingPunchDataApproval--P1.APPROVE` permission.\n\nAll punches in one request are processed in a single transaction: if any `punchId` is not a pending punch of this firm, the whole request fails with 400 and nothing is changed.\n\nHandler: `APIServlet.java` → `AppAPI.apppunchapprove`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appmissingpunchrequest"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmployeePunchApprovalRequest"
+              },
+              "example": {
+                "employeeDetails": [
+                  {
+                    "punchId": "1024",
+                    "status": "Approved"
+                  },
+                  {
+                    "punchId": "1025",
+                    "status": "Rejected"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Request processed. `approvedPunchIds` and `rejectedPunchIds` list the punches actually changed. Both lists can be empty when no punch was changed, for example when every punch was already approved or rejected by someone else after it was read; the server still returns 200 in that case.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeePunchApprovalResponse"
+                },
+                "example": {
+                  "data": {
+                    "status": "Success",
+                    "approvedPunchIds": [
+                      1024
+                    ],
+                    "rejectedPunchIds": [
+                      1025
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed and was rolled back: missing or invalid token, missing permission, empty or malformed `employeeDetails`, or a `punchId` that is not pending.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                },
+                "examples": {
+                  "noPermission": {
+                    "summary": "User lacks the approval permission",
+                    "value": {
+                      "error": "Error: Approver has no permission for Employee Punch Approval.",
+                      "message": "Error"
+                    }
+                  },
+                  "punchNotFound": {
+                    "summary": "punchId is not a pending punch",
+                    "value": {
+                      "error": "Error:  punchId=1024 not found",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "HR - Attendance"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it."
+      }
+    },
+    "schemas": {
+      "EmployeePunchApprovalRequest": {
+        "type": "object",
+        "properties": {
+          "employeeDetails": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "punchId",
+                "status"
+              ],
+              "properties": {
+                "punchId": {
+                  "type": "string",
+                  "description": "ID of a pending punch record, as a numeric string (for example \"1024\")."
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "Approved",
+                    "Rejected"
+                  ],
+                  "description": "Decision for the punch. Case-sensitive. The server checks only for exactly `Rejected`; any other value, including `rejected`, approves the punch."
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "employeeDetails"
+        ]
+      },
+      "EmployeePunchApprovalResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "Success"
+                ]
+              },
+              "approvedPunchIds": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "description": "Punches approved by this request."
+              },
+              "rejectedPunchIds": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "description": "Punches rejected by this request."
+              }
+            },
+            "required": [
+              "status",
+              "approvedPunchIds",
+              "rejectedPunchIds"
+            ]
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text, prefixed with `Error: `."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      }
+    }
+  }
+}

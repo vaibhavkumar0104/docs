@@ -1,0 +1,237 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "insertEmployeeAttendance",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `insertEmployeeAttendance`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Insert Employee Attendance",
+        "description": "Saves day-wise payroll attendance (`employee_attendance`) for one or more employees of the firm in the token for one month, optionally posting leave credit/debit vouchers.\n\n**Auth:** ERP JWT (`Authorization` header). No permission string is checked.\n\n**Always 200:** the servlet does not set a status for this action.\n\n**Checks:** HR module not locked for the month; `attendance` non-empty; every `employee_id` > 0 and all of them belong to the token's firm; the firm has leave types; no salary voucher exists for those employees in that month; every record's `leave_type` is a leave-type **shortcode** of the firm.\n\n**Replaces the whole month per employee:** for every listed employee who already has attendance in that month, **all** of their `employee_attendance` rows for the month are deleted first (plus leave vouchers linked to leave types that differ from the new record), not only the dates sent. Then one row is inserted per record.\n\n**Leave vouchers:** when `credit_debit_leave_type` is one of the firm's leave types with shortcode `CL`, `0.5+CL`, `EL`, `0.5+EL`, `CSL`, `0.5+CSL`, `SL`, `0.5+SL` or `EO` and `credit_debit_leave_type_value` is sent, an inventory JV is posted in voucher book `<shortcode><year><month>`: a positive value credits leave to the employee; otherwise leave is debited when the record's `leave_type` is `EL` or `EO`, or the value is negative and the employee's balance is above zero. Any other case fails the request with `Not enough <shortcode> balance for <employee_id> on dd-MM-yyyy`. An unknown `credit_debit_leave_type` is silently ignored.\n\n**`leave_type_value` is effectively required:** when it is missing or empty, the handler runs a fallback query without binding its parameters, which fails with a JDBC error.\n\nDates are not checked to fall inside `month`/`year`. `month` is not range-checked.\n\n**Transaction:** all of the above runs in one transaction, rolled back on any error. If the rollback after an error itself throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.insertEmployeeAttendance` → `EmployeeServiceImpl.insertEmployeeAttendancefromPayroll`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "insertEmployeeAttendance"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsertEmployeeAttendanceRequest"
+              },
+              "example": {
+                "month": 10,
+                "year": 2026,
+                "attendance": [
+                  {
+                    "employee_id": 412,
+                    "attendanceDetails": [
+                      {
+                        "attendance_date": "2026-10-13",
+                        "leave_type": "P",
+                        "leave_type_value": 1
+                      },
+                      {
+                        "attendance_date": "2026-10-14",
+                        "leave_type": "CL",
+                        "leave_type_value": 1,
+                        "credit_debit_leave_type": "CL",
+                        "credit_debit_leave_type_value": -1,
+                        "remarks": "Family function"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HTTP 200 for both outcomes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsertEmployeeAttendanceResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Saved",
+                    "value": {
+                      "message": "Employee Attendance saved successfully..."
+                    }
+                  },
+                  "unknownLeave": {
+                    "summary": "leave_type shortcode not in the firm's master",
+                    "value": {
+                      "error": "Leave type: 'XL' not available in Leave Type Master",
+                      "message": "Error"
+                    }
+                  },
+                  "foreignEmployee": {
+                    "summary": "employee_id not in the firm",
+                    "value": {
+                      "error": "One or more employee IDs do not exist in the database.",
+                      "message": "Error"
+                    }
+                  },
+                  "balance": {
+                    "summary": "Not enough leave balance",
+                    "value": {
+                      "error": "Not enough CL balance for 412 on 14-10-2026",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "HR - Attendance"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it. The `Bearer ` prefix is optional: the server strips it if present."
+      }
+    },
+    "schemas": {
+      "InsertEmployeeAttendanceRequest": {
+        "type": "object",
+        "required": [
+          "month",
+          "year",
+          "attendance"
+        ],
+        "properties": {
+          "month": {
+            "type": "integer",
+            "description": "Month number (1–12 expected; not validated). Numeric strings accepted; decimals truncated."
+          },
+          "year": {
+            "type": "integer",
+            "description": "Four-digit year."
+          },
+          "attendance": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "employee_id",
+                "attendanceDetails"
+              ],
+              "properties": {
+                "employee_id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Employee ID (`employee.id`) in the token's firm."
+                },
+                "attendanceDetails": {
+                  "type": "array",
+                  "description": "One entry per day. May be empty, but the key is required.",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "attendance_date",
+                      "leave_type",
+                      "leave_type_value"
+                    ],
+                    "properties": {
+                      "attendance_date": {
+                        "type": "string",
+                        "description": "`yyyy-MM-dd` (lenient parse)."
+                      },
+                      "leave_type": {
+                        "type": "string",
+                        "description": "Leave-type shortcode of the firm (e.g. `P`, `A`, `CL`). Must exist in `leave_type`."
+                      },
+                      "leave_type_value": {
+                        "type": "number",
+                        "description": "Day value stored with the record (e.g. 1, 0.5). The code treats it as optional, but omitting it fails the request (see description)."
+                      },
+                      "credit_debit_leave_type": {
+                        "type": "string",
+                        "description": "Optional leave-type shortcode to credit/debit. Ignored if not a shortcode of the firm."
+                      },
+                      "credit_debit_leave_type_value": {
+                        "type": "number",
+                        "description": "Optional amount to credit (positive) or debit (negative)."
+                      },
+                      "remarks": {
+                        "type": "string",
+                        "description": "Optional remark, also used on any leave voucher."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "InsertEmployeeAttendanceResponse": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Employee Attendance saved successfully...` on success, `Error` on failure."
+          },
+          "error": {
+            "type": "string",
+            "description": "Present only on failure. Token errors start with `Error: `; most others have no prefix."
+          }
+        }
+      }
+    }
+  }
+}

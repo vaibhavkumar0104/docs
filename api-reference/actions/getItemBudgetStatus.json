@@ -1,0 +1,262 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getItemBudgetStatus",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getItemBudgetStatus`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Budget Versus Actual For Ledgers",
+        "description": "**No authentication.** The servlet branch and the handler check no token, header or session. Anyone who can reach `/APIServlet` can call it.\n\nCompares budget allocations with actuals for the named budgets of the firm named by `firm` (exact `acc_firm.name`). Read-only.\n\nThe period runs from the earliest `from_date` of the named budgets to `to_date`. Budget lines (`budget_detail_allocation_core`) dated in that period are summed per budget and ledger / ledger group. A line on a ledger group also covers every child group and ledger under it (recursively).\n\nFor each budget and each name in `ledger_name` that matches a line or a descendant of a line (exact name match), one row is returned. **`budgetAmount`, `budgetQty`, `actualAmount` and `actualQty` are those of the budget line the name rolls up to, not of the named ledger itself**; `budgetLedgerName` tells you which line. Names that match nothing are silently left out.\n\n`actualAmount` and `actualQty` appear only when the budget has a `tag_id`. `actualAmount` is the absolute value of Rupee voucher rows carrying that tag in the period (summed over descendants for group lines). `actualQty` comes from tagged inventory vouchers (GRN, purchase invoice without inventory, returns, sales without inventory, delivery challan), or `\"\"` when there is none.\n\nThe response is `{\"Response\": [...]}`. On failure the last element is an object with lowercase `error` (other APIItem actions use `Error`), possibly after rows already produced, and possibly carrying the partly filled row's keys. The `error` value can be JSON `null`: an unknown budget name fails with a NullPointerException (the earliest-date query returns NULL), and so does a budget line on a single ledger that has no tagged transactions in the period.\n\n`firm` and the budget names are concatenated into SQL without escaping. Row order follows a HashMap and is not stable.\n\nHandler: `APIServlet.java` → `APIItem.getItemBudgetStatus`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getItemBudgetStatus"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemBudgetStatusRequest"
+              },
+              "example": {
+                "firm": "Acme Textiles",
+                "to_date": "31/03/2025",
+                "budget_names": [
+                  "FY25 Plant Budget"
+                ],
+                "ledger_name": [
+                  "Cotton Yarn 40s-Purchase",
+                  "Power & Fuel"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The servlet branch never calls `response.setStatus`, so every outcome, success or failure, is HTTP 200; tell them apart by the body. Errors are entries inside `Response`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemBudgetStatusResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Tagged budget, two ledgers matched",
+                    "value": {
+                      "Response": [
+                        {
+                          "ledger": "Cotton Yarn 40s-Purchase",
+                          "unit": "Kgs.",
+                          "budgetName": "FY25 Plant Budget",
+                          "budgetLedgerName": "Cotton Yarn 40s-Purchase",
+                          "budgetAmount": "500000.00",
+                          "budgetQty": "2000.00",
+                          "actualAmount": 312450.0,
+                          "actualQty": 1290.0
+                        },
+                        {
+                          "ledger": "Power & Fuel",
+                          "unit": "",
+                          "budgetName": "FY25 Plant Budget",
+                          "budgetLedgerName": "Power & Fuel",
+                          "budgetAmount": "120000.00",
+                          "budgetQty": "",
+                          "actualAmount": 84210.5,
+                          "actualQty": ""
+                        }
+                      ]
+                    }
+                  },
+                  "emptyBudgets": {
+                    "summary": "budget_names empty",
+                    "value": {
+                      "Response": [
+                        {
+                          "error": "Budget list is empty."
+                        }
+                      ]
+                    }
+                  },
+                  "unknownBudget": {
+                    "summary": "No budget with that name (NullPointerException)",
+                    "value": {
+                      "Response": [
+                        {
+                          "error": null
+                        }
+                      ]
+                    }
+                  },
+                  "badDate": {
+                    "summary": "to_date not dd/MM/yyyy",
+                    "value": {
+                      "Response": [
+                        {
+                          "error": " Invalid Date Format. Date will be in dd/MM/yyyy format."
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Accounts & Ledgers"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ItemBudgetStatusRequest": {
+        "type": "object",
+        "properties": {
+          "firm": {
+            "type": "string",
+            "description": "Firm name, exact `acc_firm.name`. Must not be blank."
+          },
+          "to_date": {
+            "type": "string",
+            "description": "End date `dd/MM/yyyy` (lenient parse). Must not be blank."
+          },
+          "budget_names": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string"
+            },
+            "description": "Budget names (`budget_core.name`). Must be non-empty."
+          },
+          "ledger_name": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ledger or ledger-group names to report. Must be present; non-string elements never match."
+          }
+        },
+        "required": [
+          "firm",
+          "to_date",
+          "budget_names",
+          "ledger_name"
+        ]
+      },
+      "BudgetRow": {
+        "type": "object",
+        "properties": {
+          "ledger": {
+            "type": "string",
+            "description": "The name from `ledger_name`."
+          },
+          "unit": {
+            "type": "string",
+            "description": "Unit of the item whose name is the line ledger's name up to the first `-`, or empty."
+          },
+          "budgetName": {
+            "type": "string"
+          },
+          "budgetLedgerName": {
+            "type": "string",
+            "description": "Name of the budget line (ledger or ledger group) the requested name rolls up to."
+          },
+          "budgetAmount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sum of the line's allocated amount, as a string."
+          },
+          "budgetQty": {
+            "type": "string",
+            "description": "Sum of the line's allocated quantity, or empty."
+          },
+          "actualAmount": {
+            "type": "number",
+            "description": "Only when the budget has a tag."
+          },
+          "actualQty": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Only when the budget has a tag; `\"\"` when there is no inventory figure."
+          }
+        },
+        "required": [
+          "ledger",
+          "unit",
+          "budgetName",
+          "budgetLedgerName",
+          "budgetAmount",
+          "budgetQty"
+        ]
+      },
+      "ItemBudgetStatusResponse": {
+        "type": "object",
+        "properties": {
+          "Response": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/BudgetRow"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Exception message; `null` for a NullPointerException. May sit alongside keys of a partly built row."
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "Response"
+        ]
+      }
+    }
+  }
+}

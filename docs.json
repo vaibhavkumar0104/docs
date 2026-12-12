@@ -1,18 +1,26 @@
 {
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "MobiOfficeHQ ERP API",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#7263e1",
+    "light": "#9e96ee",
+    "dark": "#5a4fb4"
   },
-  "favicon": "/favicon.svg",
+  "favicon": "/favicon.png",
   "navigation": {
     "tabs": [
       {
         "tab": "Guides",
         "groups": [
+          {
+            "group": "Setup",
+            "pages": [
+              "guides/installation",
+              "guides/running",
+              "guides/testing"
+            ]
+          },
           {
             "group": "Getting started",
             "pages": [
@@ -57,67 +65,223 @@
             ]
           },
           {
-            "group": "Endpoint examples",
+            "group": "Masters",
             "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook",
-              "api-reference/endpoint/APIServlet"
+              "api-reference/endpoint/insertItem",
+              "api-reference/endpoint/appGetCategoryGodownList",
+              "api-reference/endpoint/appGetCustomerList",
+              "api-reference/endpoint/appGetDefaultVoucherBookProperties",
+              "api-reference/endpoint/appGetDesignList",
+              "api-reference/endpoint/appGetGodownList",
+              "api-reference/endpoint/appGradeMaster",
+              "api-reference/endpoint/getItemDetails",
+              "api-reference/endpoint/appGetItemPropertiesOfItem",
+              "api-reference/endpoint/getGodownMaster",
+              "api-reference/endpoint/getItemGroupMaster",
+              "api-reference/endpoint/getIMItemGroupByGodown",
+              "api-reference/endpoint/getitemlistformobifix",
+              "api-reference/endpoint/getItemTypeMaster",
+              "api-reference/endpoint/getMachineDetails"
+            ]
+          },
+          {
+            "group": "Inventory & Stock",
+            "pages": [
+              "api-reference/endpoint/getEmployeeStockMovementReport",
+              "api-reference/endpoint/GetPurchaseQty",
+              "api-reference/endpoint/GetSalesQty",
+              "api-reference/endpoint/getitemstockdetailsformobifix",
+              "api-reference/endpoint/GetStock",
+              "api-reference/endpoint/getItemStockSummaryVoucherTypeReport",
+              "api-reference/endpoint/appGetTakaDetailsList",
+              "api-reference/endpoint/getItemStock"
+            ]
+          },
+          {
+            "group": "Purchase",
+            "pages": [
+              "api-reference/endpoint/AddToPo",
+              "api-reference/endpoint/appsavegrnformobifix",
+              "api-reference/endpoint/appsaveindent",
+              "api-reference/endpoint/appSavePurchaseInvoiceWithoutInventory",
+              "api-reference/endpoint/appsavepoformobifix",
+              "api-reference/endpoint/getItemQuotation"
+            ]
+          },
+          {
+            "group": "Sales & Dispatch",
+            "pages": [
+              "api-reference/endpoint/getDOVoucherDetailsbySerialNo",
+              "api-reference/endpoint/appGetRemainingSOItemsForChallan",
+              "api-reference/endpoint/appGetRemainingSOItemsForChallanRequest",
+              "api-reference/endpoint/appGetSODetailUsingPOIdRequest",
+              "api-reference/endpoint/appGetSODetailUsingPOId",
+              "api-reference/endpoint/appSaveDeliveryChallanVoucher",
+              "api-reference/endpoint/appSaveDeliveryChallanVoucherRequest",
+              "api-reference/endpoint/appSaveDeliveryChallanVoucherWithDO",
+              "api-reference/endpoint/appSaveDeliveryChallanVoucherWithoutSO"
+            ]
+          },
+          {
+            "group": "Vouchers & Approvals",
+            "pages": [
+              "api-reference/endpoint/voucherApproveReject",
+              "api-reference/endpoint/getVoucherPrintPdf",
+              "api-reference/endpoint/MaxIdInVoucherBook",
+              "api-reference/endpoint/getVoucher",
+              "api-reference/endpoint/getUserwiseUnapprovedVoucher",
+              "api-reference/endpoint/getUnapprovedVoucher",
+              "api-reference/endpoint/getListofVoucherBooksbyVoucherType"
+            ]
+          },
+          {
+            "group": "Accounts & Ledgers",
+            "pages": [
+              "api-reference/endpoint/getItemBudgetStatus",
+              "api-reference/endpoint/appLedgerMaster",
+              "api-reference/endpoint/appLedgerView",
+              "api-reference/endpoint/appLedgerViewOS",
+              "api-reference/endpoint/appSaveJournalVoucher"
+            ]
+          },
+          {
+            "group": "Requisition & Material Issue",
+            "pages": [
+              "api-reference/endpoint/creatematerialissuewithRequisition",
+              "api-reference/endpoint/createMaterialIssueWithoutRequisition",
+              "api-reference/endpoint/createRequisition",
+              "api-reference/endpoint/deleteRequisition",
+              "api-reference/endpoint/getGodownWiseRights",
+              "api-reference/endpoint/getAccessPermissionByGodownForRequistionVB",
+              "api-reference/endpoint/GetMaterialissuewithRequisitionList",
+              "api-reference/endpoint/GetRequisitionList",
+              "api-reference/endpoint/updateRequisition"
+            ]
+          },
+          {
+            "group": "HR - Employees",
+            "pages": [
+              "api-reference/endpoint/bulkUploadEmployee",
+              "api-reference/endpoint/createEmployee",
+              "api-reference/endpoint/employeeDetailsByMobileNo",
+              "api-reference/endpoint/employeeListByFirmId",
+              "api-reference/endpoint/updateEmployeeDetails"
+            ]
+          },
+          {
+            "group": "HR - Attendance",
+            "pages": [
+              "api-reference/endpoint/appmissingpunchrequest",
+              "api-reference/endpoint/bulkUploadAttendance",
+              "api-reference/endpoint/appcreatemissingpunch",
+              "api-reference/endpoint/deleteLatestPunch",
+              "api-reference/endpoint/employeeAttendanceByDate",
+              "api-reference/endpoint/employeeAttendanceByMonth",
+              "api-reference/endpoint/teamEmployeeAttendanceByDate",
+              "api-reference/endpoint/teamAttendanceByDate",
+              "api-reference/endpoint/insertEmployeeAttendance",
+              "api-reference/endpoint/teamAttendanceByMonth",
+              "api-reference/endpoint/updateCheckInOut",
+              "api-reference/endpoint/appupdateattendenace"
+            ]
+          },
+          {
+            "group": "HR - Leave & Payroll",
+            "pages": [
+              "api-reference/endpoint/appcomputesalary",
+              "api-reference/endpoint/createLoanApproval",
+              "api-reference/endpoint/createLeaveApproval",
+              "api-reference/endpoint/deleteSalaryComputation",
+              "api-reference/endpoint/getEmployeeLeaveBalance",
+              "api-reference/endpoint/getLeaveLedger",
+              "api-reference/endpoint/getSalarySlip",
+              "api-reference/endpoint/attendanceTransferToPayroll"
+            ]
+          },
+          {
+            "group": "HR - Setup",
+            "pages": [
+              "api-reference/endpoint/createdesignation",
+              "api-reference/endpoint/createemployeedepartment",
+              "api-reference/endpoint/createemployeeshift",
+              "api-reference/endpoint/createholiday",
+              "api-reference/endpoint/createleavetype",
+              "api-reference/endpoint/deleteDepartment",
+              "api-reference/endpoint/deleteDesignation",
+              "api-reference/endpoint/deleteHoliday",
+              "api-reference/endpoint/updateDesignation",
+              "api-reference/endpoint/updateLeaveType"
+            ]
+          },
+          {
+            "group": "Weaving & Production",
+            "pages": [
+              "api-reference/endpoint/getCompletedTakaDetailsForQARequest",
+              "api-reference/endpoint/appGetRollDetailsOfWeavingMachine",
+              "api-reference/endpoint/appGetRollDetailsForFolding",
+              "api-reference/endpoint/getGradeUpdateFormDetailsForTakaRequest",
+              "api-reference/endpoint/getMachineMeterPreviousReading",
+              "api-reference/endpoint/insertMachineMeterReading",
+              "api-reference/endpoint/appSaveFoldingTakaDetail",
+              "api-reference/endpoint/appSaveVoucherOfGreigeInward",
+              "api-reference/endpoint/appSaveVoucherOfGreigeInwardRequest",
+              "api-reference/endpoint/saveQAOfCompletedTakaRequest",
+              "api-reference/endpoint/saveGradeUpdateFormDetailsForTakaRequest"
+            ]
+          },
+          {
+            "group": "Jobwork",
+            "pages": [
+              "api-reference/endpoint/appGetBilledToList",
+              "api-reference/endpoint/appGetJobInwardList",
+              "api-reference/endpoint/jobworkInwardBookByLimitedUser",
+              "api-reference/endpoint/jobworkDispatchByLimitedUser",
+              "api-reference/endpoint/jobworkInwardByLimitedUser",
+              "api-reference/endpoint/jobworkLotStatusByLimitedUser"
+            ]
+          },
+          {
+            "group": "Firm & Session",
+            "pages": [
+              "api-reference/endpoint/createFirm",
+              "api-reference/endpoint/getFirmDetailsByFirmId",
+              "api-reference/endpoint/logout"
+            ]
+          },
+          {
+            "group": "Utility & Legacy",
+            "pages": [
+              "api-reference/endpoint/ECHO",
+              "api-reference/endpoint/Mobile"
             ]
           }
         ]
       }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
+    ]
   },
   "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
-  "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
-    }
+    "light": "/logo/light.png",
+    "dark": "/logo/dark.png"
   },
   "contextual": {
     "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
+      "copy",
+      "view",
+      "chatgpt",
+      "claude",
+      "perplexity",
+      "mcp",
+      "cursor",
+      "vscode"
+    ]
   },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
+  "background": {
+    "color": {
+      "light": "#ffffff",
+      "dark": "#000000"
     }
+  },
+  "fonts": {
+    "family": "Geist"
   }
 }

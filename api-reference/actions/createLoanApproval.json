@@ -1,0 +1,256 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "createLoanApproval",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `createLoanApproval`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create And Approve Employee Loan",
+        "description": "**No authentication.** The servlet branch and the handler check no token, header or session. Anyone who can reach `/APIServlet` can call it. The approver is whoever owns `approveByMobileNo` (first `users` row with that `contact_no`, any firm); no permission string is checked.\n\nCreates a loan application for the employee with `employeeMobileNo` in the firm `firmName` (exact `acc_firm.name`) and approves it in the same call. Every body field is read with `getString`, so **all thirteen keys must be present**; a missing one fails with `JSONObject[\"<key>\"] not found.`\n\n**Writes**, in one transaction (rolled back on any failure):\n- `loan_application`: amount `loanAmount`, duration `loanDuration`, EMI `emi`, date and start date `loanDate`, reason, `issystem` = 1, serial number = highest serial across all firms + 1; plus properties `pendingloan`, `pendingloanofguarantor`, `pendingloanofsecondguarantor` = `No`.\n- If the employee has no loan ledger: a ledger `<employee name>-loan` under the group named by the HR setting *Employee Loan Ledger Group*, and `employee.loan_ledger_id` is updated.\n- Status set to approved (1) and properties `approvedate`, `approveremark`, `approveamount`, `approveloanduration`, `approveemi`, `approve_user`, `approve_time`.\n\n`approveAmount`, `approveLoanDuration` and `approveEMI` are only checked to be numeric and then stored as text properties; they do not change the loan's amount, duration or EMI. `approveDate` must be on or after `loanDate`. No sign or range checks on amounts.\n\nIf no database connection can be obtained, the rollback in the error path throws out of the handler and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.getLoanCreateAndApprove`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createLoanApproval"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LoanCreateApproveRequest"
+              },
+              "example": {
+                "firmName": "Acme Textiles",
+                "approveByMobileNo": "9825012345",
+                "employeeMobileNo": "9898765432",
+                "loanDate": "01/04/2025",
+                "loanAmount": "50000",
+                "reason": "Medical",
+                "loanDuration": "10",
+                "emi": "5000",
+                "approveDate": "02/04/2025",
+                "approveRemark": "OK",
+                "approveAmount": "50000",
+                "approveLoanDuration": "10",
+                "approveEMI": "5000"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The servlet branch never calls `response.setStatus`, so every outcome, success or failure, is HTTP 200; tell them apart by the body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoanCreateApproveResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Loan created and approved",
+                    "value": {
+                      "message": "Successsfully Loan Created & Approved",
+                      "data": [
+                        {
+                          "loanRefNo": "Loan_57"
+                        }
+                      ]
+                    }
+                  },
+                  "noEmployee": {
+                    "summary": "No employee with that mobile in the firm",
+                    "value": {
+                      "error": "Employee not found!",
+                      "message": "System Error"
+                    }
+                  },
+                  "badDate": {
+                    "summary": "loanDate not dd/MM/yyyy",
+                    "value": {
+                      "error": "Invalid Loan Date, it should be DD/MM/YYYY",
+                      "message": "System Error"
+                    }
+                  },
+                  "approveBefore": {
+                    "summary": "approveDate before loanDate",
+                    "value": {
+                      "error": "Approved date must be greater than or equal to loan applying date!",
+                      "message": "System Error"
+                    }
+                  },
+                  "missingKey": {
+                    "summary": "A key is absent",
+                    "value": {
+                      "error": "JSONObject[\"approveEMI\"] not found.",
+                      "message": "System Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "HR - Leave & Payroll"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "LoanCreateApproveRequest": {
+        "type": "object",
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Firm name, exact `acc_firm.name`. Must not be blank."
+          },
+          "approveByMobileNo": {
+            "type": "string",
+            "description": "Approver's `users.contact_no`. Must not be blank."
+          },
+          "employeeMobileNo": {
+            "type": "string",
+            "description": "`employee.mobile` of an employee in the firm. Must not be blank."
+          },
+          "loanDate": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`; loan date and start date."
+          },
+          "loanAmount": {
+            "type": "string",
+            "description": "Decimal (parsed as float)."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Free text; may be empty."
+          },
+          "loanDuration": {
+            "type": "string",
+            "description": "Integer number of instalments."
+          },
+          "emi": {
+            "type": "string",
+            "description": "Decimal (parsed as float)."
+          },
+          "approveDate": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`; must be on or after `loanDate`."
+          },
+          "approveRemark": {
+            "type": "string",
+            "description": "Free text; may be empty."
+          },
+          "approveAmount": {
+            "type": "string",
+            "description": "Must parse as a number; stored only as a property."
+          },
+          "approveLoanDuration": {
+            "type": "string",
+            "description": "Must parse as a number; stored only as a property."
+          },
+          "approveEMI": {
+            "type": "string",
+            "description": "Must parse as a number; stored only as a property."
+          }
+        },
+        "required": [
+          "firmName",
+          "approveByMobileNo",
+          "employeeMobileNo",
+          "loanDate",
+          "loanAmount",
+          "reason",
+          "loanDuration",
+          "emi",
+          "approveDate",
+          "approveRemark",
+          "approveAmount",
+          "approveLoanDuration",
+          "approveEMI"
+        ]
+      },
+      "LoanCreateApproveResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "enum": [
+                  "Successsfully Loan Created & Approved"
+                ]
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "loanRefNo": {
+                      "type": "string",
+                      "description": "`Loan_<serial>`."
+                    }
+                  },
+                  "required": [
+                    "loanRefNo"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "message",
+              "data"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
+                "description": "Error text (usually the caught exception's message). The key is omitted when that message is null (for example a NullPointerException), because org.json drops null values."
+              },
+              "message": {
+                "type": "string",
+                "description": "Always `System Error` on failure.",
+                "enum": [
+                  "System Error"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

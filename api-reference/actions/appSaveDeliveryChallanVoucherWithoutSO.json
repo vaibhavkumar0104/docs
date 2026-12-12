@@ -1,0 +1,238 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appSaveDeliveryChallanVoucherWithoutSO",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appSaveDeliveryChallanVoucherWithoutSO`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Save Delivery Challan Without SO",
+        "description": "Creates a delivery challan for takas in stock without a sales order.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\n**Body.** All top-level fields except `billedTo` are read with `getString` and every `Design` element key with `get`, so a missing key returns `Error: JSONObject[\"<key>\"] not found.`. Element values must be JSON strings (a number or `null` causes a `ClassCastException`). An empty or invalid body returns `Error: <parser message>`.\n\n**Lookups.** Firm by exact name; voucher book, godown in the firm; `categoryGodown` by name in `category_godown` (not firm-scoped); cost center `Not Defined`; user by `users.user_name` across **all firms** (first match; not restricted to the firm); customer by `customerPoLedgerId` with default address and state.\n\n**Per `Design` element.** Item looked up by `designPOLedgerId` (not firm-scoped). Stock is read from `pending_greige_taka_view_not_in_process` with `firm_id`, `design_no` (= `<item shortcode>-<design name>`), `category`, `godown`, `date(Date) <= today`, `color` and `band` all compared for equality. A null filter value is compared with `IS NULL`, not skipped. Here `color` = `p1` (blank becomes null) and `band` is always null, so takas with any band value are never found. `p2` is not used as a filter; it is only stored in the row's item properties (each taka's own grade is stored per taka). Rate is `0.00`; when `categoryGodown` is `Jobwork`, rate = Σ(taka meters × last `Job_Rate` from Folding InventoryJV rows) / total meters, and `grn_no`/`grn_id` are stored on the row. Amount is computed **before** the job-work rate is applied, so it is always `0.000`. If the book property `Do Not Allow Zero Rate` is `true`, every non-job-work request fails with the zero-rate error. GST from the item's HSN rate (SGST+CGST within state, otherwise IGST).\n\n**Voucher.** `Delievery_Challan` dated today, broker `Direct`, salesman empty, consignee = the customer, no remark. If the category godown is `Jobwork`, `billedTo` must match a billed-to item name.\n\n**Side effects.** Inserts the voucher via `FirmServiceImpl.insertVoucher` (own connection, own commit/rollback). After success, writes a `voucher_comments` row on the handler's connection, which has auto-commit off and is closed without `commit()`; whether that row persists could not be determined from the code.\n\nErrors carry varying `message` text (for example `Invalid firm .`) with the detail in `error`; for later errors both are the same text.\n\nThe servlet branch never calls `response.setStatus`, so every outcome, including errors, is returned with HTTP 200. Tell success from failure by the presence of `error`.\n\nHandler: `APIServlet.java` → `AppAPI.appSaveDeliveryChallanVoucherWithoutSO`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appSaveDeliveryChallanVoucherWithoutSO"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DCWithoutSORequest"
+              },
+              "example": {
+                "firmName": "Acme Textiles",
+                "voucherBookName": "DC",
+                "userName": "dispatch1",
+                "godown": "Main Godown",
+                "categoryGodown": "Greige",
+                "customerPoLedgerId": "3301",
+                "Design": [
+                  {
+                    "designPOLedgerId": "4410",
+                    "grn_no": "",
+                    "grn_id": "",
+                    "p1": "17",
+                    "p2": "",
+                    "taka_no": "T-1001@@P1,T-1002@@P1"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, or an error. Both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DCSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DCWithoutSOError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "saved": {
+                    "summary": "Challan saved",
+                    "value": {
+                      "message": "Serial No :247 has been Successfully Inserted."
+                    }
+                  },
+                  "badFirm": {
+                    "summary": "Unknown firm",
+                    "value": {
+                      "message": "Invalid firm .",
+                      "error": "Invalid firm :Acme Textiles"
+                    }
+                  },
+                  "missingKey": {
+                    "summary": "Missing key",
+                    "value": {
+                      "message": "Error: JSONObject[\"categoryGodown\"] not found.",
+                      "error": "Error: JSONObject[\"categoryGodown\"] not found."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Sales & Dispatch"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DCWithoutSORequest": {
+        "type": "object",
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Exact firm name."
+          },
+          "voucherBookName": {
+            "type": "string",
+            "description": "Delivery-challan voucher book name in the firm."
+          },
+          "userName": {
+            "type": "string",
+            "description": "ERP user name; matched across all firms."
+          },
+          "godown": {
+            "type": "string",
+            "description": "Godown name in the firm; also the stock filter."
+          },
+          "categoryGodown": {
+            "type": "string",
+            "description": "Category godown name (e.g. `Jobwork`). Compared case-insensitively with `Jobwork` to enable job-work handling."
+          },
+          "customerPoLedgerId": {
+            "type": "string",
+            "description": "Customer PO-ledger id, numeric text."
+          },
+          "billedTo": {
+            "type": "string",
+            "description": "Billed-to item name; required when `categoryGodown` is `Jobwork`, ignored otherwise."
+          },
+          "Design": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/DesignItem"
+            },
+            "description": "Empty array gives `Invalid Format of Design Details`."
+          }
+        },
+        "required": [
+          "firmName",
+          "voucherBookName",
+          "userName",
+          "godown",
+          "categoryGodown",
+          "customerPoLedgerId",
+          "Design"
+        ]
+      },
+      "DesignItem": {
+        "type": "object",
+        "properties": {
+          "designPOLedgerId": {
+            "type": "string",
+            "description": "Item PO-ledger id."
+          },
+          "grn_no": {
+            "type": "string",
+            "description": "Job inward (GRN) number. Required key; stored on the row only for `Jobwork`."
+          },
+          "grn_id": {
+            "type": "string",
+            "description": "Job inward (GRN) voucher id. Required key; stored on the row only for `Jobwork`."
+          },
+          "p1": {
+            "type": "string",
+            "description": "Color property id; stock filter and item property. Blank means \"no color\" (matches takas with null color only)."
+          },
+          "p2": {
+            "type": "string",
+            "description": "Grade property id; stored as item property only. Blank means none."
+          },
+          "taka_no": {
+            "type": "string",
+            "description": "Comma-separated `<takaNo>@@<parcelNo>` pairs."
+          }
+        },
+        "required": [
+          "designPOLedgerId",
+          "grn_no",
+          "grn_id",
+          "p1",
+          "p2",
+          "taka_no"
+        ]
+      },
+      "DCSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Serial No :<serial> has been Successfully Inserted.`"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "description": "`data` is null and therefore omitted."
+      },
+      "DCWithoutSOError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "description": "One of: `Invalid Format of Design Details`; `Invalid firm :<firmName>`; `Invalid voucher book name : <voucherBookName>`; `Invalid godown name : <godown>`; `Invalid CategoryGodown name : <categoryGodown>`; `Not Defined cost center not found !`; `<userName> user not found !`; `Customers Details not Found !`; `Customers Address Details not Found !`; `Invalid or not found Place of supply. !`; `Items Details not Found : <designPOLedgerId>`; `Taka stock is not availble for the selected design : <design>`; `ParcelNo is not found for taka no <takaNo>`; `<takaNo> taka is not in Stock !`; `Invalid Quantity Value is found for item :<design>.it must be non-Zero Positive .`; `Invalid Rate Value is found for item :<design>.it must be Positive Decimal.`; `Please select proper jobwork charges in BilledTo.`; `Please select proper jobwork charges in BilledTo : <billedTo>`; `Auto IJV Book For Inventory VoucherBook Setting not found for not Include Job Work Stock In Inventory. `; `<customer> is not Active. Please select Party which is Active.`; `Invalid consignee address, Please Select Valid consignee address !`; `Error: Unable to save Voucher. Please try again.`; `Error: <insertVoucher result>`; `Error: <exception message>`."
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      }
+    }
+  }
+}

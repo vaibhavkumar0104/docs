@@ -1,0 +1,145 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetDesignList",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetDesignList`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Design List",
+        "description": "Lists the firm's design items: `items` with `created_from` in 4 (Weaving Design), 5 (Warp Knit Fabric Design), 6 (Dyed Fabric Design) or 8 (Coated Item), excluding names ending in `-Beam_Design` (`not like '%-Beam_Design'`).\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\nPOST works the same as GET (the servlet treats both the same); `firmName` is read with `getParameter`.\n\nA SQL error in the item query is swallowed and reported as `Design List not found.`.\n\nRead-only.\n\nThe servlet branch never calls `response.setStatus`, so every outcome, including errors, is returned with HTTP 200. Tell success from failure by the presence of `error`.\n\nHandler: `APIServlet.java` → `AppAPI.getDesignList`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetDesignList"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "firmName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact firm name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or error; both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DesignListSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DesignListError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Designs",
+                    "value": {
+                      "message": "Successfully get Design List",
+                      "data": {
+                        "4410": "Cotton Satin 60",
+                        "4411": "Poly Twill 48"
+                      }
+                    }
+                  },
+                  "badFirm": {
+                    "summary": "Unknown firm",
+                    "value": {
+                      "message": "Invalid firm.",
+                      "error": "Invalid firm :Acme Textiles"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DesignListSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successfully get Design List"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "description": "Key: item `po_ledger_id` (use as `designPOLedgerId` / `itemPOLedgerId`). Value: item name.",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "DesignListError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Invalid firm.",
+              "Design List not found.",
+              "System error occure in getDesignList "
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,193 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "createemployeedepartment",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `createemployeedepartment`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create Employee Department",
+        "description": "Creates an employee department in the token's firm.\n\n**Auth:** `AppAPI.validateAndExtractTokenDetails` (JWT in `Authorization`, `Bearer ` prefix optional; firm from `companyErpShortCode`, user from `MobileNumber`). Its messages already start with `Error: `, and the handler prefixes `Error: ` again, e.g. `Error: Error: Authorization header is missing or empty.`. No permission check.\n\nInserts one `employee_department` row (created/modified by the token's user) and commits; on error the transaction is rolled back. The request fails if a department with the same `name` already exists in the firm (exact match; `shortcode` is not checked for duplicates).\n\nHandler: `APIServlet.java` → `AppAPI.createEmployeeDepartment`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createemployeedepartment"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDepartmentRequest"
+              },
+              "example": {
+                "name": "Maintenance",
+                "shortcode": "MNT",
+                "status": "Active",
+                "category_name": "Production"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Created",
+                    "value": {
+                      "message": "Department created successfully."
+                    }
+                  },
+                  "duplicate": {
+                    "summary": "Name exists",
+                    "value": {
+                      "error": "Error: Department 'Maintenance' already exists!",
+                      "message": "Error"
+                    }
+                  },
+                  "badCategory": {
+                    "summary": "Unknown category",
+                    "value": {
+                      "error": "Error: Invalid category name 'Prod' !",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "HR - Setup"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT in the `Authorization` header; a `Bearer ` prefix is optional (stripped if present). Signature and `exp` are checked. The token must carry `companyErpShortCode` (firm shortcode) and `MobileNumber`; the firm is resolved from the shortcode and the user from `users.CONTACT_NO` within that firm."
+      }
+    },
+    "schemas": {
+      "SuccessResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Department created successfully."
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "Always `Error` unless stated otherwise.",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "CreateDepartmentRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "shortcode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Active",
+              "InActive"
+            ],
+            "description": "Case-insensitive. Stored as 1 (Active) or 2."
+          },
+          "category_name": {
+            "type": "string",
+            "description": "Optional. Must match a firm `static_lookup_master` value of type `Department Category`."
+          }
+        },
+        "required": [
+          "name",
+          "shortcode",
+          "status"
+        ]
+      }
+    }
+  }
+}

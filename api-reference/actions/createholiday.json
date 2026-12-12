@@ -1,0 +1,222 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "createholiday",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `createholiday`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create Holiday",
+        "description": "Creates a holiday in the token's firm.\n\n**Auth:** `AppAPI.validateAndExtractTokenDetails` (JWT in `Authorization`, `Bearer ` prefix optional; firm from `companyErpShortCode`, user from `MobileNumber`). Its messages already start with `Error: `, and the handler prefixes `Error: ` again, e.g. `Error: Error: Authorization header is missing or empty.`. No permission check.\n\nInserts one `holidays` row (created/modified by the token's user) and commits. The request fails if a holiday with the same `name` exists in the firm; the date is not checked for duplicates.\n\n**Empty response:** if the body is not valid JSON, the handler's error path calls `rollback()` on a connection that was never opened, the resulting NullPointerException escapes to the servlet and is swallowed, and the client gets HTTP 200 with an empty body.\n\n`holidayDay` is parsed with a lenient `dd/MM/yyyy` parser, so out-of-range dates roll over (e.g. `31/02/2027` becomes 3 March 2027).\n\nHandler: `APIServlet.java` → `AppAPI.createholiday`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createholiday"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateHolidayRequest"
+              },
+              "example": {
+                "name": "Republic Day 2027",
+                "holidayDay": "26/01/2027",
+                "markAsWorkingDay": "Yes (Paid Holiday)",
+                "status": "Active",
+                "description": "National holiday"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. The body is empty when the request body is not valid JSON (see description).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EmptyBody"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Created",
+                    "value": {
+                      "message": "Holiday Created Successfully."
+                    }
+                  },
+                  "duplicate": {
+                    "summary": "Name exists",
+                    "value": {
+                      "error": "Error: Holiday already available in ERP ",
+                      "message": "Error"
+                    }
+                  },
+                  "badFlag": {
+                    "summary": "Invalid markAsWorkingDay",
+                    "value": {
+                      "error": "Error: Mark as Working Day can only be Yes (Paid Holiday) or No (Non Paid Holiday) ",
+                      "message": "Error"
+                    }
+                  },
+                  "missingKey": {
+                    "summary": "Key missing",
+                    "value": {
+                      "error": "Error: JSONObject[\"description\"] not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  },
+                  "invalidJson": {
+                    "summary": "Body is not JSON: empty response",
+                    "value": ""
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "HR - Setup"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT in the `Authorization` header; a `Bearer ` prefix is optional (stripped if present). Signature and `exp` are checked. The token must carry `companyErpShortCode` (firm shortcode) and `MobileNumber`; the firm is resolved from the shortcode and the user from `users.CONTACT_NO` within that firm."
+      }
+    },
+    "schemas": {
+      "SuccessResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Holiday Created Successfully."
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "Always `Error` unless stated otherwise.",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "CreateHolidayRequest": {
+        "type": "object",
+        "description": "All keys are read with `getString` and are required.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "holidayDay": {
+            "type": "string",
+            "description": "`dd/MM/yyyy` (lenient)."
+          },
+          "markAsWorkingDay": {
+            "type": "string",
+            "enum": [
+              "Yes (Paid Holiday)",
+              "No (Non Paid Holiday)"
+            ],
+            "description": "Case-insensitive. Stored as `1` / `0` in `mark_as_working_day`."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Active",
+              "InActive"
+            ],
+            "description": "Case-insensitive. Stored as 1 / 2."
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "holidayDay",
+          "markAsWorkingDay",
+          "status",
+          "description"
+        ]
+      },
+      "EmptyBody": {
+        "type": "string",
+        "maxLength": 0,
+        "description": "Empty body: an exception escaped the handler and was swallowed by the servlet."
+      }
+    }
+  }
+}

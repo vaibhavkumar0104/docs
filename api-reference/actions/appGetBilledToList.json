@@ -1,0 +1,145 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetBilledToList",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetBilledToList`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Billed-To List",
+        "description": "Lists the items that can be used as `billedTo` (job-work charges) on a delivery challan: the firm's items with `inventory_nature = Non-Stock` and `nonstock_subtype` other than `Consumable`, followed by items with `created_from = 0` and `show_in_purchaseAcc = true`. Both lists are keyed by purchase ledger id, so an item in both appears once.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\nPOST works the same as GET (the servlet treats both the same); `firmName` is read with `getParameter`.\n\nA SQL error inside the item query is printed and swallowed, giving `BilledTo List not found.`.\n\nRead-only.\n\nThe servlet branch never calls `response.setStatus`, so every outcome, including errors, is returned with HTTP 200. Tell success from failure by the presence of `error`.\n\nHandler: `APIServlet.java` → `AppAPI.getBilledToList`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetBilledToList"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "firmName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact firm name."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or error; both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/BilledToSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BilledToError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Items",
+                    "value": {
+                      "message": "Successfully get BilledTo List",
+                      "data": {
+                        "7702": "Folding Charges",
+                        "7705": "Dyeing Charges"
+                      }
+                    }
+                  },
+                  "none": {
+                    "summary": "None",
+                    "value": {
+                      "message": "BilledTo List not found.",
+                      "error": "BilledTo List not found."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Jobwork"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BilledToSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successfully get BilledTo List"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "description": "Key: item purchase ledger id. Value: item name (pass the name as `billedTo`).",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "BilledToError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Invalid firm.",
+              "BilledTo List not found.",
+              "System error occure in getBilledToList "
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      }
+    }
+  }
+}

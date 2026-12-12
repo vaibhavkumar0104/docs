@@ -1,0 +1,448 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "jobworkLotStatusByLimitedUser",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `jobworkLotStatusByLimitedUser`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Lot Or Program Status For Limited User",
+        "description": "Returns process-stage movement for jobwork lots (`type: Lot`) or a stage-wise balance summary for MSP programs (`type: Program`), for a limited customer-portal user.\n\n**No authentication.** The caller is identified only by `mobileNo`, with no password or token: the \"limited user\" is the first `users` row with `contact_no = mobileNo` and a non-null `customer_group_id`, searched **across all firms** (not restricted to `firmId`). That user must have a `user_action_config_view` row for the report action `Lot Status Report` (`landing_page_actions.name`) with `variable_name = customergroup` and a value equal to the user's own customer group name; otherwise `Limited Party Group not configured`. `firmId` must exist in `acc_firm`.\n\nValidation order: `firmId`, `mobileNo`, dates, then at least one of `fromDate` / `lotNo` / `programNo` must be non-blank, then `type` must be present. A date range is used only when **both** `fromDate` and `toDate` are given; otherwise the number lookup is used.\n\n`type: Lot` (case-insensitive):\n- With both dates: all lots whose `lot.in_date` is in the range and whose customer belongs to the user's customer group.\n- Otherwise: the lot with `lot.voucher_book_id = inwardBookId` and `lot.lot_label = lotNo` in that customer group. If `fromDate` is blank and `inwardBookId` is absent, the handler throws a `NullPointerException` (its null check is written with `&&` instead of `||`), so the error envelope has no `error` text on Java 8.\n- The lot query is **not filtered by `firmId`**.\n- For each lot, the movement comes from `MSPServiceImpl.getLotSearch`. Lots for which it returns nothing are skipped; a lot whose flow is empty aborts the whole request with `Data not found`. The first movement entry is a synthetic `Ready` stage (total takas and the count of takas still in `Ready`), followed by the flow entries newest first.\n- `data` is keyed by lot label; `{}` with `Success` if every lot was skipped.\n\n`type: Program`:\n- With both dates: every `mspprogram` with `date` in the range; otherwise the program whose `serial_num = programNo`. This query is **not filtered by firm or party group**; the user's party group id and configured `Inw_Date` are passed to `MSPServiceImpl.getProgramSearch`.\n- For each program, `lotMovementsummary` maps stage name to the summed balance takas, plus `Total` = the `nooftaka` of the last flow row that has a balance.\n- `data` is keyed by program serial number.\n\nAny other `type` returns `Invalid Type`. Read-only. Errors are returned as HTTP 200 with `message: \"Error\"`. The body is read as raw JSON (`readFromJsonObject`); an empty or non-JSON body returns the error envelope, for example `A JSONObject text must begin with '{' at character 0`. Fields read with org.json `getString` (2009 `json.jar`) accept JSON strings or numbers; a JSON `null` is read as the text `\"null\"`. If closing the statement or result set in the handler's `finally` block throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.getJobworkLotStatusByLimitedUser`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "jobworkLotStatusByLimitedUser"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobworkLotStatusByLimitedUserRequest"
+              },
+              "example": {
+                "firmId": "1",
+                "mobileNo": "9876543210",
+                "type": "Lot",
+                "inwardBookId": "12",
+                "lotNo": "L-1021"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. Either the success envelope or the error envelope; see the examples.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/JobworkLotStatusByLimitedUserResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "lot": {
+                    "summary": "type = Lot",
+                    "value": {
+                      "message": "Success",
+                      "data": {
+                        "L-1021": {
+                          "inwardDetails": {
+                            "lotNo": "L-1021",
+                            "lot_no": "L-1021",
+                            "totalTaka": "40",
+                            "taka": "40",
+                            "party": "Shree Fabrics",
+                            "quality": "Rayon 60",
+                            "cost_center": "Unit 1",
+                            "mtr": "4150.50",
+                            "wt": "610.25"
+                          },
+                          "lotMovement": [
+                            {
+                              "Stage": "Ready",
+                              "Transaction Date": "",
+                              "Batch No": "",
+                              "Taka": "40",
+                              "Stage Balance Taka": "0",
+                              "Process Group": ""
+                            },
+                            {
+                              "Stage": "Dyeing",
+                              "Transaction Date": "06/11/2026",
+                              "Batch No": "B-77",
+                              "Taka": "40",
+                              "Stage Balance Taka": "12",
+                              "Process Group": "Dyeing"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "program": {
+                    "summary": "type = Program",
+                    "value": {
+                      "message": "Success",
+                      "data": {
+                        "P-305": {
+                          "lotMovementsummary": {
+                            "Total": 60,
+                            "Dyeing": 20,
+                            "Completed": 40
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "noFirm": {
+                    "summary": "firmId missing",
+                    "value": {
+                      "error": "Firm not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "noMobile": {
+                    "summary": "mobileNo missing",
+                    "value": {
+                      "error": "MobileNo not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "invalidFirm": {
+                    "summary": "firmId not in acc_firm",
+                    "value": {
+                      "error": "Invalid Firm",
+                      "message": "Error"
+                    }
+                  },
+                  "noUser": {
+                    "summary": "No user with that contact_no and a customer group",
+                    "value": {
+                      "error": "Limited User not found",
+                      "message": "Error"
+                    }
+                  },
+                  "notConfigured": {
+                    "summary": "customergroup not configured for the report action",
+                    "value": {
+                      "error": "Limited Party Group not configured",
+                      "message": "Error"
+                    }
+                  },
+                  "noAction": {
+                    "summary": "Report action missing from landing_page_actions",
+                    "value": {
+                      "error": "Report action not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "nothingToSearch": {
+                    "summary": "No dates, lotNo or programNo",
+                    "value": {
+                      "error": "Lot No & Program No both are blank at the same time, please pass at least one.",
+                      "message": "Error"
+                    }
+                  },
+                  "noType": {
+                    "summary": "type missing",
+                    "value": {
+                      "error": "Type not found",
+                      "message": "Error"
+                    }
+                  },
+                  "badType": {
+                    "summary": "type not Lot/Program",
+                    "value": {
+                      "error": "Invalid Type",
+                      "message": "Error"
+                    }
+                  },
+                  "lotNotFound": {
+                    "summary": "No matching lot",
+                    "value": {
+                      "error": "Lot not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "programNotFound": {
+                    "summary": "No matching program",
+                    "value": {
+                      "error": "Program not found",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Jobwork"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "JobworkLotStatusByLimitedUserRequest": {
+        "type": "object",
+        "properties": {
+          "firmId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Firm id; must exist in `acc_firm`. Not used to filter lots or programs."
+          },
+          "mobileNo": {
+            "type": "string",
+            "description": "Limited user's `users.contact_no`."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Lot",
+              "Program"
+            ],
+            "description": "Compared case-insensitively; other values return `Invalid Type`."
+          },
+          "inwardBookId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Voucher book id of the lot (see `jobworkInwardBookByLimitedUser`). Needed for `type: Lot` without a date range."
+          },
+          "lotNo": {
+            "type": "string",
+            "description": "`lot.lot_label`. Used for `type: Lot` without a date range."
+          },
+          "programNo": {
+            "type": "string",
+            "description": "`mspprogram.serial_num`. Used for `type: Program` without a date range."
+          },
+          "fromDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dd/MM/yyyy`. Optional; null or blank means no date range."
+          },
+          "toDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dd/MM/yyyy`. The date range applies only when both dates are given."
+          }
+        },
+        "required": [
+          "firmId",
+          "mobileNo",
+          "type"
+        ]
+      },
+      "JobworkLotStatusByLimitedUserResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "description": "Keyed by lot label (`type: Lot`) or program serial number (`type: Program`).",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/LotStatus"
+                },
+                {
+                  "$ref": "#/components/schemas/ProgramStatus"
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "LotStatus": {
+        "type": "object",
+        "properties": {
+          "inwardDetails": {
+            "type": "object",
+            "description": "All values are strings. `lotNo`/`lot_no` and `totalTaka`/`taka` are duplicates.",
+            "properties": {
+              "lotNo": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lot_no": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "totalTaka": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "taka": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "party": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "quality": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "cost_center": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mtr": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "wt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          },
+          "lotMovement": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "Stage": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "Transaction Date": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "`dd/MM/yyyy`; empty for the synthetic Ready row."
+                },
+                "Batch No": {
+                  "type": "string"
+                },
+                "Taka": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "Stage Balance Taka": {
+                  "type": "string"
+                },
+                "Process Group": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "inwardDetails",
+          "lotMovement"
+        ]
+      },
+      "ProgramStatus": {
+        "type": "object",
+        "properties": {
+          "lotMovementsummary": {
+            "type": "object",
+            "description": "Stage name -> balance takas (number), plus `Total`.",
+            "additionalProperties": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "lotMovementsummary"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

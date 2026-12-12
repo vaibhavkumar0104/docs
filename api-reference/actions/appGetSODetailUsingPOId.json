@@ -1,0 +1,633 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetSODetailUsingPOId",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetSODetailUsingPOId`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Get SO Row Detail and Taka Stock for Challan",
+        "description": "Returns one pending sales-order row and the takas in stock that match it, for building a delivery challan.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\nLooks up, in order: the firm by exact name; the DC voucher book `dcBook` in that firm; the item short code for the design name; the godown `godownName` in that firm. `selectedSODesign` is split on `@@`: part 0 is `<SO book name>-<SO serial no>` (split at the last `-`), part 1 is the design (item) name; further parts are ignored. It then loads the pending rows of that SO (`FirmServiceImpl.getSOdetailUsingPOid`, pending = balance > 0; a `Closed` SO returns nothing) and picks the row whose `rowid` equals `selectedSORowId` (case-insensitive). Book properties `SO Tag Filter in Q Press Popup`, `Auto Filter Taka To Selected Grade` and `Show Finish Checking Taka Only` on the DC book add `tags`, `grade` and `type = Refolding_Inward` filters respectively. Stock is read from `pending_greige_taka_view_not_in_process` with `firm_id`, `design_no` (= `<item shortcode>-<design name>`), `category`, `godown`, `date(Date) <= today`, `color` and `band` all compared for equality. A null filter value is compared with `IS NULL`, not skipped. `color`/`band` come from the SO row's p1/p3.\n\nIf the SO row's `category_godown_id` is missing or holds more than one id (it is a `group_concat`), `Integer.parseInt` fails and the exception message is returned as the error.\n\nRead-only. The connection opened by the worker method is never closed.\n\nThe servlet branch never calls `response.setStatus`, so every outcome, including errors, is returned with HTTP 200. Tell success from failure by the presence of `error`.\n\nHandler: `APIServlet.java` → `AppAPI.appGetSODetailUsingPOId`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetSODetailUsingPOId"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SODetailRequest"
+              },
+              "example": {
+                "dcBook": "DC",
+                "firmName": "Acme Textiles",
+                "selectedSORowId": "5521",
+                "selectedSODesign": "SO-12@@Cotton Satin 60@@Red@@120.5",
+                "godownName": "Main Godown"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success or error; both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SODetailSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SODetailError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Row and stock found",
+                    "value": {
+                      "message": "Successfully get remaining SO items using PO Id for challan.",
+                      "data": {
+                        "TakaDetails": [
+                          {
+                            "taka_no": "T-1001",
+                            "meter": "52.50",
+                            "lot_no": "L-7",
+                            "grade": "A"
+                          },
+                          {
+                            "taka_no": "T-1002",
+                            "meter": "48.00",
+                            "lot_no": "L-7",
+                            "grade": "A"
+                          }
+                        ],
+                        "SODetails": [
+                          {
+                            "id": "5521",
+                            "rowid": "5521",
+                            "ref_acc": "3301",
+                            "poid": "12",
+                            "vbookid": "44",
+                            "bookname": "SO",
+                            "oqty": "500.0",
+                            "rcvdqty": "379.5",
+                            "balqty": "120.5",
+                            "rate": "85.00",
+                            "p1": "17",
+                            "category_godown_id": "3",
+                            "poDate": "02/12/2026",
+                            "voucher_id": "90812",
+                            "tags": "",
+                            "availableStock": "100.500",
+                            "categoryGodownName": "Greige"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "notPending": {
+                    "summary": "Row not pending",
+                    "value": {
+                      "message": "Error",
+                      "error": "Selected SO design is not pending !"
+                    }
+                  },
+                  "missingField": {
+                    "summary": "Body field missing",
+                    "value": {
+                      "message": "Error",
+                      "error": "JSONObject[\"dcBook\"] not found."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Sales & Dispatch"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SODetailRequest": {
+        "type": "object",
+        "description": "Every field is read with `get(...).toString()`, so all five are required and numbers are accepted and converted to text. A missing field returns `JSONObject[\"<name>\"] not found.`.",
+        "properties": {
+          "dcBook": {
+            "type": "string",
+            "description": "Delivery-challan voucher book name in the firm; its book properties control extra taka filters."
+          },
+          "firmName": {
+            "type": "string",
+            "description": "Exact firm name."
+          },
+          "selectedSORowId": {
+            "type": "string",
+            "description": "SO voucher row id (the key from the pending-SO list)."
+          },
+          "selectedSODesign": {
+            "type": "string",
+            "description": "`<SO book name>-<SO serial no>@@<design name>[@@...]`. Only the first two `@@` parts are used. Fewer than two parts returns an index error."
+          },
+          "godownName": {
+            "type": "string",
+            "description": "Godown name in the firm; also used as the `godown` stock filter."
+          }
+        },
+        "required": [
+          "dcBook",
+          "firmName",
+          "selectedSORowId",
+          "selectedSODesign",
+          "godownName"
+        ]
+      },
+      "SODetailSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successfully get remaining SO items using PO Id for challan."
+            ]
+          },
+          "data": {
+            "$ref": "#/components/schemas/SODetailData"
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "SODetailError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "description": "One of: `Invalid firm :<firmName>`; `Invalid DC book name : <dcBook>`; `Invalid godown name : <godownName>`; `Selected SO design is not pending !`; `Taka stock is not availble for the selected design !`; a JSON parse error for a missing/invalid body; or any exception message."
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      },
+      "SODetailData": {
+        "type": "object",
+        "properties": {
+          "TakaDetails": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Taka"
+            },
+            "description": "Matching takas in stock. Takas with the same `taka_no` collapse to one entry."
+          },
+          "SODetails": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SORow"
+            },
+            "description": "Always exactly one element: the selected SO row."
+          }
+        },
+        "required": [
+          "TakaDetails",
+          "SODetails"
+        ]
+      },
+      "Taka": {
+        "type": "object",
+        "properties": {
+          "taka_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Meters in the taka, as stored."
+          },
+          "lot_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grade": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SORow": {
+        "type": "object",
+        "description": "One SO row as built by `FirmServiceImpl.getSOdetailUsingPOid`, plus `availableStock` and `categoryGodownName`. All values are strings (or null); keys with no value in the database may be absent.",
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO voucher row id."
+          },
+          "rowid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO voucher row id (same as `id`)."
+          },
+          "ref_acc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Item ledger id (SO row `ref_acc`)."
+          },
+          "broker_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO broker property."
+          },
+          "salesman": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO salesman property."
+          },
+          "masterType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Master type of the item."
+          },
+          "balqty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Balance quantity (negative values clamped to 0)."
+          },
+          "category_godown_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Category godown id from the SO row."
+          },
+          "p1": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Property p1 (color) id."
+          },
+          "p2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Property p2 (grade) id."
+          },
+          "p3": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Property p3 (band) id."
+          },
+          "p4": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Property p4 id."
+          },
+          "p5": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Property p5 id."
+          },
+          "sec_balqty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secondary-unit balance quantity."
+          },
+          "created_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Item `created_from` code."
+          },
+          "itemdiscount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row item discount."
+          },
+          "sgst": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row SGST."
+          },
+          "cgst": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row CGST."
+          },
+          "igst": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row IGST."
+          },
+          "billedToLedgerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Billed-to ledger id from the SO."
+          },
+          "remarks": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row remarks."
+          },
+          "oqty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ordered quantity."
+          },
+          "rcvdqty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quantity already dispatched."
+          },
+          "rate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row rate."
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row amount."
+          },
+          "poid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO serial number."
+          },
+          "vbookid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO voucher book id."
+          },
+          "VRemark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Voucher remark."
+          },
+          "PaymentDueTermsName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Payment due terms name."
+          },
+          "PaymentDueTermsValue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Payment due terms value."
+          },
+          "sec_oqty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secondary-unit ordered quantity."
+          },
+          "sec_rcvdqty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secondary-unit dispatched quantity."
+          },
+          "sec_unitId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secondary unit id."
+          },
+          "sec_rate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secondary-unit rate."
+          },
+          "isPrimaryUnit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`true`/`false` text."
+          },
+          "sec_CancelQuantity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secondary-unit cancelled quantity."
+          },
+          "bookname": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO voucher book name."
+          },
+          "bookshortcode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO voucher book short code."
+          },
+          "itemtax": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Item tax."
+          },
+          "poDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO date, `dd/MM/yyyy`."
+          },
+          "voucher_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO voucher id."
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Comma-separated tag ids, or empty string."
+          },
+          "tag_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tag reference."
+          },
+          "invoiceChargePerValue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Invoice charge per value."
+          },
+          "CancelQuantity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cancelled quantity."
+          },
+          "packing_type_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Packing type id."
+          },
+          "packing_unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Packing unit."
+          },
+          "ap": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO A/P value."
+          },
+          "availableStock": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Added by this action: total meters of the matching takas, 3 decimals."
+          },
+          "categoryGodownName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Added by this action: category godown name for `category_godown_id`."
+          }
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

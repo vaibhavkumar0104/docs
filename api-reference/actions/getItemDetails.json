@@ -1,0 +1,288 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getItemDetails",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getItemDetails`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Get Item Details",
+        "description": "Returns item master rows for one firm, filtered by the body fields.\n\nNo authentication: the handler checks no token, header or credential. Anyone who can reach the server can call it.\n\n`firm_name` is matched exactly against `acc_firm_core.name`; an unknown name returns `Invalid firm name: <name>`.\n\nAt least one of `item_id`, `item_shortcode`, `created_after`, `item_group`, `item_group_id`, `name_like` or a parseable `modified_after` must be present, otherwise the error is `At least one filter parameter is required`. A key that is present with an empty string counts as present.\n\nFilter precedence: `item_id` wins and every other filter except `modified_after` is ignored; otherwise `item_shortcode` wins; otherwise `created_after`, `item_group_id` (or `item_group` when `item_group_id` is absent) and `name_like` are all applied. `modified_after` is applied in every case.\n\nThe query inner-joins item group, item type, unit, firm, HSN code and the creating and modifying users, so an item missing any of those is never returned.\n\n`do_not_show_in_third_party_app` is compared case-insensitively with the item's `Do Not Show In Third Party App` master property (missing property = `false`). It defaults to `false`, so by default only items not flagged are returned; send `true` to get only the flagged items.\n\nAn empty result is reported as an error: `No data found.`\n\nThe servlet never calls `response.setStatus` for this action, so every outcome, including errors, is HTTP 200; check `message`/`error` in the body.\n\nHandler: `APIServlet.java` → `AppAPI.getItemDetails`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getItemDetails"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemDetailsRequest"
+              },
+              "example": {
+                "firm_name": "Demo Textiles",
+                "item_group": "Yarn",
+                "name_like": "Cotton"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Item list, or an error envelope (still HTTP 200).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ItemDetailsResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Items found",
+                    "value": {
+                      "message": "success",
+                      "data": [
+                        {
+                          "reorder_level": "10",
+                          "minimum_stock_level": "5",
+                          "deftax": "18",
+                          "hsn_classification_no": "5208",
+                          "created_on": "04/01/24",
+                          "modified_on": "12/03/24",
+                          "modified_by": "admin",
+                          "created_by": "admin",
+                          "status": "Active",
+                          "item_id": "1542",
+                          "item": "Cotton Yarn 40s",
+                          "discription": "40s combed",
+                          "item_group": "Yarn",
+                          "item_type": "Raw Material",
+                          "unit": "Kg",
+                          "godown": "Main Godown",
+                          "firm": "Demo Textiles",
+                          "hsn_code": "5205",
+                          "item_group_id": "12",
+                          "godown_id": "3"
+                        }
+                      ]
+                    }
+                  },
+                  "noFilter": {
+                    "summary": "No filter given",
+                    "value": {
+                      "error": "At least one filter parameter is required",
+                      "message": "Error"
+                    }
+                  },
+                  "badFirm": {
+                    "summary": "Unknown firm",
+                    "value": {
+                      "error": "Invalid firm name: Demo",
+                      "message": "Error"
+                    }
+                  },
+                  "empty": {
+                    "summary": "Nothing matched",
+                    "value": {
+                      "error": "No data found.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ItemDetailsRequest": {
+        "type": "object",
+        "required": [
+          "firm_name"
+        ],
+        "properties": {
+          "firm_name": {
+            "type": "string",
+            "description": "Exact firm name. Missing key gives `JSONObject[\"firm_name\"] not found.`"
+          },
+          "item_id": {
+            "type": "string",
+            "description": "Item id. Parsed with `Long.parseLong`; a non-numeric value fails with the NumberFormatException text. Numbers are accepted too (converted with toString)."
+          },
+          "item_shortcode": {
+            "type": "string",
+            "description": "Exact item shortcode. Used only when `item_id` is absent or empty."
+          },
+          "created_after": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`. Items created strictly after this date. An unparseable value fails with `Unparseable date: ...`."
+          },
+          "item_group": {
+            "type": "string",
+            "description": "Exact item group name. Ignored when `item_group_id` is present."
+          },
+          "item_group_id": {
+            "type": "string",
+            "description": "Item group id, parsed with `Long.parseLong`."
+          },
+          "name_like": {
+            "type": "string",
+            "description": "Substring match on item name (`LIKE '%value%'`)."
+          },
+          "modified_after": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`. Items modified on or after this date. An unparseable value is silently ignored (and then does not count as a filter)."
+          },
+          "do_not_show_in_third_party_app": {
+            "type": "string",
+            "description": "Defaults to `false`. Compared case-insensitively with the item's property value; not validated, so any other value matches no item.",
+            "default": "false"
+          }
+        }
+      },
+      "ItemDetailsResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "Every value is a string (or null when the column is null). `created_on`/`modified_on` are `dd/mm/yy`. `status` is `Active` or `Archive`.",
+              "properties": {
+                "reorder_level": {
+                  "type": "string"
+                },
+                "minimum_stock_level": {
+                  "type": "string"
+                },
+                "deftax": {
+                  "type": "string"
+                },
+                "hsn_classification_no": {
+                  "type": "string"
+                },
+                "created_on": {
+                  "type": "string"
+                },
+                "modified_on": {
+                  "type": "string"
+                },
+                "modified_by": {
+                  "type": "string"
+                },
+                "created_by": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "item_id": {
+                  "type": "string"
+                },
+                "item": {
+                  "type": "string"
+                },
+                "discription": {
+                  "type": "string"
+                },
+                "item_group": {
+                  "type": "string"
+                },
+                "item_type": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "godown": {
+                  "type": "string"
+                },
+                "firm": {
+                  "type": "string"
+                },
+                "hsn_code": {
+                  "type": "string"
+                },
+                "item_group_id": {
+                  "type": "string"
+                },
+                "godown_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Failure envelope. `error` is the exception text; it is omitted when the exception had no message (for example a NullPointerException).",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text. Omitted when the underlying exception message is null."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,190 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getGodownMaster",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getGodownMaster`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "List Godowns",
+        "description": "Returns godowns of one firm, or of every firm when `firmName` is `All` (case-insensitive).\n\nNo authentication: the handler checks no token, header or credential. Anyone who can reach the server can call it.\n\nAn unknown firm name gives `Invalid firm name: <name>`. Archived godowns are included (`status` = `Archive`). An empty list is returned as success.\n\nThe servlet never calls `response.setStatus` for this action, so every outcome, including errors, is HTTP 200; check `message`/`error` in the body.\n\nHandler: `APIServlet.java` → `AppAPI.getGodownMaster`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getGodownMaster"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GodownRequest"
+              },
+              "example": {
+                "firmName": "Demo Textiles"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Godown list (possibly empty), or an error envelope (still HTTP 200).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GodownListResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Godowns",
+                    "value": {
+                      "message": "success",
+                      "data": [
+                        {
+                          "name": "Main Godown",
+                          "status": "Active",
+                          "firm": "Demo Textiles",
+                          "address": "",
+                          "shortcode": "MG",
+                          "id": "3"
+                        }
+                      ]
+                    }
+                  },
+                  "badFirm": {
+                    "summary": "Unknown firm",
+                    "value": {
+                      "error": "Invalid firm name: Demo",
+                      "message": "error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "GodownRequest": {
+        "type": "object",
+        "required": [
+          "firmName"
+        ],
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Exact firm name (`acc_firm_core.name`) or `All`."
+          }
+        }
+      },
+      "GodownListResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "Active",
+                    "Archive"
+                  ]
+                },
+                "firm": {
+                  "type": "string"
+                },
+                "address": {
+                  "type": "string",
+                  "description": "Empty string when null."
+                },
+                "shortcode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Failure envelope. `error` is the exception text; it is omitted when the exception had no message (for example a NullPointerException).",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text. Omitted when the underlying exception message is null."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

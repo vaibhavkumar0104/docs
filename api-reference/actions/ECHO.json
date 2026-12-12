@@ -1,0 +1,79 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ECHO",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `ECHO`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Echo Request Parameters",
+        "description": "Debug action. Prints every request parameter (query string and, for a form-encoded POST, form fields), including `action` itself, as `Attribute Name - <name>, Value - <value>` with no separator between parameters. Parameter order is whatever the servlet container returns. For a parameter sent more than once only the first value is printed.\n\nNo authentication: the servlet branch and handler check no token, session or password.\n\nValues are written back unescaped with `Content-Type: text/html;charset=UTF-8`. Status is always 200.\n\nHandler: `APIServlet.java` → inline in `processRequest`.\n\nPOST with the same query/form parameters also works: the servlet handles GET and POST identically.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ECHO"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "params",
+            "in": "query",
+            "required": false,
+            "style": "form",
+            "explode": true,
+            "schema": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "description": "Any other parameters; all are echoed."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plain text echo of the parameters.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                },
+                "example": "Attribute Name - action, Value - ECHOAttribute Name - foo, Value - bar"
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Utility & Legacy"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {}
+  }
+}

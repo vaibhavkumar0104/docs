@@ -1,0 +1,240 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appSaveFoldingTakaDetail",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appSaveFoldingTakaDetail`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Save Folding Taka Detail",
+        "description": "Saves one folded taka of a greige roll as a draft, and on the last taka creates the Folding Inward voucher for the whole roll.\n\nNo token: the acting user is identified by `registeredMobileNumber` or `userName` in the body only (no password).\n\nEvery call: rejects the roll if another user has draft takas for it (`This roll is working in progress!`), then inserts a row into `folding_taka_details` (duplicate taka: `Duplicate Taka No is found!`). If `isLastTaka` is false, commits and returns the next taka number (last `-`-separated part + 1).\n\nWhen `isLastTaka` is true, in the same transaction: reads all of this user's draft takas for the roll, validates `foldingDate` (`yyyy-MM-dd`), the voucher book, the book's default folding machine and supervisor, and the roll's category godown; builds one voucher row per taka (weight is **recomputed** as roll weight / roll meter × taka meter; the `uom2` sent by the client is stored in the draft row but not used for the voucher), checks each taka's grade (required when the `FOLDING_GRADE_MANDATORY` setting is on; otherwise a non-empty grade must still exist, else `Grade not found <grade>taka no:<taka>`), inserts a `Folding_Inward` voucher via `KnittingServiceImpl.insertVoucher`, deletes the draft rows, commits, and starts `runTakaTriggerAndCloseSOForDCViaThread` in a background thread. Any failure rolls back everything done in this call, including this taka's draft row. If the roll is no longer found, the draft rows are deleted and committed and an error is returned.\n\nThe firm is not checked until the last taka: an unknown `firmName` on an earlier taka fails with a generic `error <exception>` from parsing a null firm id.\n\nResponse is JSON printed with `Content-Type: text/html;charset=UTF-8` (the branch does not set a JSON content type). Status is always 200; errors are reported in the body. The success `message` is literally `Succuss` (typo in code).\n\nHandler: `APIServlet.java` → `AppAPI.saveFoldingTakaDetail`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appSaveFoldingTakaDetail"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FoldingTakaRequest"
+              },
+              "example": {
+                "rollNo": "M12-57",
+                "taka_no": "M12-57-1",
+                "designLedgerId": "7712",
+                "grade": "A",
+                "uom1": "56.25",
+                "uom2": "0",
+                "isLastTaka": "false",
+                "firmName": "Demo Textiles",
+                "voucherBookName": "Folding Inward",
+                "foldingDate": "2025-03-13",
+                "userName": "ravi"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success or error.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FoldingSaveSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ]
+                },
+                "examples": {
+                  "next": {
+                    "summary": "Draft taka saved, not last",
+                    "value": {
+                      "message": "Succuss",
+                      "data": {
+                        "taka_no": "M12-57-2"
+                      }
+                    }
+                  },
+                  "last": {
+                    "summary": "Last taka, voucher created",
+                    "value": {
+                      "message": "Succuss",
+                      "data": {
+                        "success": "serialNo: 311 has been Successfully Inserted.."
+                      }
+                    }
+                  },
+                  "busy": {
+                    "summary": "Another user is folding the roll",
+                    "value": {
+                      "error": "error This roll is working in progress!",
+                      "message": "error This roll is working in progress!"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Weaving & Production"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "FoldingTakaRequest": {
+        "type": "object",
+        "required": [
+          "rollNo",
+          "taka_no",
+          "designLedgerId",
+          "grade",
+          "uom1",
+          "uom2",
+          "isLastTaka",
+          "firmName",
+          "voucherBookName",
+          "foldingDate"
+        ],
+        "properties": {
+          "rollNo": {
+            "type": "string",
+            "description": "Greige roll number."
+          },
+          "taka_no": {
+            "type": "string",
+            "description": "Taka number, e.g. `M12-57-1`. Must contain `-` and end in an integer when `isLastTaka` is false (used to compute the next number)."
+          },
+          "designLedgerId": {
+            "type": "string",
+            "description": "Design ledger id the taka is folded into."
+          },
+          "grade": {
+            "type": "string",
+            "description": "Grade **name** from the firm's `Grade Master` static lookup (the lookup map is value → id, and the id is stored as the taka's `p2`). Validated only on the last taka; may be empty unless the `FOLDING_GRADE_MANDATORY` setting is on, in which case a name not in the master fails with `Grade is mandatory.`."
+          },
+          "uom1": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Taka meter (`Double.parseDouble`). Must be > 0 for every taka when the voucher is built."
+          },
+          "uom2": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Taka weight (`Double.parseDouble`). Stored in the draft row only; the voucher uses a recomputed weight."
+          },
+          "isLastTaka": {
+            "type": [
+              "boolean",
+              "string"
+            ],
+            "description": "`Boolean.parseBoolean`: only `true` (case-insensitive) is true."
+          },
+          "firmName": {
+            "type": "string",
+            "description": "Firm name (`acc_firm_core.name`)."
+          },
+          "voucherBookName": {
+            "type": "string",
+            "description": "Folding Inward voucher book name in the firm. Used only on the last taka."
+          },
+          "foldingDate": {
+            "type": "string",
+            "description": "Voucher date, `yyyy-MM-dd`. Must be present on every call; parsed only on the last taka."
+          },
+          "userName": {
+            "type": "string",
+            "description": "ERP user name. One of `registeredMobileNumber` or `userName` is required; `registeredMobileNumber` wins when both are sent."
+          },
+          "registeredMobileNumber": {
+            "type": "string",
+            "description": "User's registered contact number in the firm."
+          }
+        }
+      },
+      "FoldingSaveSuccess": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Succuss"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "taka_no": {
+                "type": "string",
+                "description": "Next taka number. Present only when `isLastTaka` is false."
+              },
+              "success": {
+                "type": "string",
+                "description": "`<insert result before VoucherId::> has been Successfully Inserted..`. Present only on the last taka."
+              }
+            }
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "description": "`error` and `message` both `error <message>`, e.g. `error Invalid VoucherBook: <name>`, `error Grade is mandatory.`, `error Folded Taka details not found!`; or `Roll No not found. ...` (without the prefix) when the roll disappears on the last taka.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      }
+    }
+  }
+}

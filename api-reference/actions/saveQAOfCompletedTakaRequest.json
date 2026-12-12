@@ -1,0 +1,307 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "saveQAOfCompletedTakaRequest",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `saveQAOfCompletedTakaRequest`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Save QA Of Completed Takas",
+        "description": "Records QA (final meter) for selected `Completed` takas of a lot: moves them through a new QA batch and creates the new takas, in one transaction. The result is delivered to a callback URL.\n\n**No authentication.** The servlet and handler check no token, session or secret; anyone who can reach `/APIServlet` can call this action. The acting user is only named in the body (`registeredMobileNumber` or `userName`) and must exist in the firm; no password or token. That user is passed to `MSPServiceImpl.CreateRoll` as the acting user.\n\n**Asynchronous.** The servlet replies at once with `{\"message\":\"Success\",\"data\":\"Success\"}`; the work runs on a new background thread, which then POSTs the result as JSON (`Content-Type: application/json`) to `requestURL` (see the callback). The callback body is `uniqueId` plus `message`, `data` and `error` from the result; on failure `message` is `Error`. The connection is cast to `HttpsURLConnection`, so **only `https://` URLs work**: an `http://` URL, a malformed or missing URL, or a failing endpoint is only logged on the server; there is no retry and the client is never told. The server posts to whatever URL the caller supplies.\n\n**Synchronous checks:** `requestURL`, `uniqueId`, `firmName`, `voucherBookName`, `lotNo` must be present and `TakaDetails` must be an array; the org.json message is returned (for example `JSONObject[\"TakaDetails\"] not found.`).\n\n**Background work** (`AppAPI.saveQAOfCompletedTaka`), on one connection with auto-commit off:\n1. Firm by `acc_firm_core.name`; voucher book by name in the firm; user by `CONTACT_NO` = `registeredMobileNumber` (checked first) or `USER_NAME` = `userName`. One of the two is required.\n2. Each `TakaDetails` entry needs `msp_taka_id` and `mtr` as **JSON strings** (they are cast to `String`; a number causes a `ClassCastException` error).\n3. Every `msp_taka_id` must be a `Completed` taka of that lot and book (`Selected Takas are not found!`). Duplicate non-empty labels among them fail; if setting `BAND_COMPULSORY_ON_COMPLETED_STAGE_FOR_QA` is true, each needs a band.\n4. `MSPServiceImpl.CreateRoll` takes the next QA number, moves the old takas and creates new takas with `mtr` (and `billable_mtr`) from the request and weight, grade, band, remark, program and batch copied from the old taka; the old label is copied only when setting `AUTOMATIC_LABEL_IN_MSP_QA` is false. On an exception it rolls back; otherwise it **commits**, then builds the reply.\n5. On success `data` is a string: `QA Number <n>` followed, for each new taka, by `#Educe#<lot>-<taka>-<part>@<InwardQty>@<mtr>`, parsed from CreateRoll's text message.\n\nErrors from step 1-3 come back as `Error <message>` (the word `Error` and a space prefixed). CreateRoll errors come back unprefixed. Because the commit happens before the reply text is parsed, a parse failure (for example a lot label containing `:` or `,`) reports `Error ...` although the QA was saved.\n\nHandler: `APIServlet.java` → `AppAPI.saveQAOfCompletedTakaRequest`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "saveQAOfCompletedTakaRequest"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveQARequest"
+              },
+              "example": {
+                "requestURL": "https://client.example.com/erp/callback",
+                "uniqueId": "req-0003",
+                "firmName": "ABC Textiles",
+                "voucherBookName": "Grey Inward",
+                "lotNo": "L-1021",
+                "registeredMobileNumber": "9876543210",
+                "TakaDetails": [
+                  {
+                    "msp_taka_id": "55012",
+                    "mtr": "101.75"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200: the acknowledgement or a missing-field error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AsyncAck"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "accepted": {
+                    "summary": "Accepted",
+                    "value": {
+                      "message": "Success",
+                      "data": "Success"
+                    }
+                  },
+                  "noTakaDetails": {
+                    "summary": "TakaDetails missing",
+                    "value": {
+                      "error": "JSONObject[\"TakaDetails\"] not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "notArray": {
+                    "summary": "TakaDetails not an array",
+                    "value": {
+                      "error": "JSONObject[\"TakaDetails\"] is not a JSONArray.",
+                      "message": "Error"
+                    }
+                  },
+                  "noUrl": {
+                    "summary": "requestURL missing",
+                    "value": {
+                      "error": "JSONObject[\"requestURL\"] not found.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "callbacks": {
+          "result": {
+            "{$request.body#/requestURL}": {
+              "post": {
+                "summary": "Result delivered to requestURL",
+                "description": "Sent once by the background thread. The server logs the response and ignores it.",
+                "requestBody": {
+                  "required": true,
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/SaveQACallback"
+                      },
+                      "examples": {
+                        "success": {
+                          "summary": "Saved",
+                          "value": {
+                            "uniqueId": "req-0003",
+                            "message": "Success",
+                            "data": "QA Number 381#Educe#L-1021-17-2@104.00@101.75"
+                          }
+                        },
+                        "noUser": {
+                          "summary": "No user given",
+                          "value": {
+                            "uniqueId": "req-0003",
+                            "message": "Error",
+                            "error": "Error Invalid user registeredMobileNumber or userName input not provided!"
+                          }
+                        },
+                        "notFound": {
+                          "summary": "Taka not Completed in this lot",
+                          "value": {
+                            "uniqueId": "req-0003",
+                            "message": "Error",
+                            "error": "Error Selected Takas are not found!"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "responses": {
+                  "200": {
+                    "description": "Any response; the server only logs it."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Weaving & Production"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SaveQARequest": {
+        "type": "object",
+        "properties": {
+          "requestURL": {
+            "type": "string",
+            "format": "uri",
+            "description": "HTTPS URL that receives the result."
+          },
+          "uniqueId": {
+            "type": "string",
+            "description": "Correlation id, echoed in the callback."
+          },
+          "firmName": {
+            "type": "string",
+            "description": "`acc_firm_core.name`."
+          },
+          "voucherBookName": {
+            "type": "string",
+            "description": "Lot's voucher book name in that firm."
+          },
+          "lotNo": {
+            "type": "string",
+            "description": "`lot_label`."
+          },
+          "registeredMobileNumber": {
+            "type": "string",
+            "description": "Acting user's `users.CONTACT_NO` in the firm. Takes precedence over `userName`. One of the two is required (checked in the background)."
+          },
+          "userName": {
+            "type": "string",
+            "description": "Acting user's `users.USER_NAME` in the firm."
+          },
+          "TakaDetails": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "msp_taka_id": {
+                  "type": "string",
+                  "description": "`msp_taka_id` from `getCompletedTakaDetailsForQARequest`. Must be a JSON string."
+                },
+                "mtr": {
+                  "type": "string",
+                  "description": "QA meter for the new taka, numeric text (parsed with `Double.parseDouble`). Must be a JSON string."
+                }
+              },
+              "required": [
+                "msp_taka_id",
+                "mtr"
+              ]
+            }
+          }
+        },
+        "required": [
+          "requestURL",
+          "uniqueId",
+          "firmName",
+          "voucherBookName",
+          "lotNo",
+          "TakaDetails"
+        ]
+      },
+      "AsyncAck": {
+        "type": "object",
+        "description": "Immediate acknowledgement. The real result is delivered later to `requestURL` (see the operation description).",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "SaveQACallback": {
+        "type": "object",
+        "description": "QA result, or an error.",
+        "properties": {
+          "uniqueId": {
+            "type": "string",
+            "description": "Echo of the request's `uniqueId`."
+          },
+          "message": {
+            "type": "string",
+            "description": "`Success`, or `Error` when `error` is set."
+          },
+          "data": {
+            "type": "string",
+            "description": "`QA Number <n>` then `#Educe#<lot>-<taka>-<part>@<InwardQty>@<mtr>` per new taka."
+          },
+          "error": {
+            "type": "string",
+            "description": "Present only on failure."
+          }
+        },
+        "required": [
+          "uniqueId",
+          "message"
+        ]
+      }
+    }
+  }
+}

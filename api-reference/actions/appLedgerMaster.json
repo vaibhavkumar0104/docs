@@ -1,0 +1,223 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appLedgerMaster",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appLedgerMaster`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Get Ledger Master",
+        "description": "Lists a firm's ledgers, or searches them by name.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\n**Firm.** If `firmShortCode` is present it is looked up in `acc_firm_core.shortcode` and `firmName` is ignored; otherwise `firmName` is matched exactly. With neither, the response is `Invalid firm :null`.\n\n**Two response shapes.** Without `ledgerName`, `data` is an array of `{id, value}` for every ledger in the firm. With `ledgerName`, `data` is an object of id → name for ledgers whose name contains the text (`LIKE '%<ledgerName>%'`; `%` and `_` in the input act as wildcards).\n\nAn empty or invalid body returns `System error occure in getLedgerMaster ` with the parser message. A JSON `null` value is treated as the text `null`. The connection (auto-commit off) is never closed.\n\nRead-only.\n\nThe servlet branch never calls `response.setStatus`, so every outcome, including errors, is returned with HTTP 200. Tell success from failure by the presence of `error`.\n\nHandler: `APIServlet.java` → `AppAPI.getLedgerMaster`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appLedgerMaster"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LedgerMasterRequest"
+              },
+              "example": {
+                "firmName": "Acme Textiles",
+                "ledgerName": "Bank"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success or error; both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/LedgerMasterListSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LedgerMasterSearchSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LedgerMasterError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "all": {
+                    "summary": "No ledgerName",
+                    "value": {
+                      "message": "Successsfully get Ledger master details",
+                      "data": [
+                        {
+                          "id": "1201",
+                          "value": "HDFC Bank"
+                        },
+                        {
+                          "id": "1202",
+                          "value": "Cash"
+                        }
+                      ]
+                    }
+                  },
+                  "search": {
+                    "summary": "With ledgerName",
+                    "value": {
+                      "message": "Successsfully get Ledger master details",
+                      "data": {
+                        "1201": "HDFC Bank",
+                        "1207": "SBI Bank"
+                      }
+                    }
+                  },
+                  "none": {
+                    "summary": "No match",
+                    "value": {
+                      "message": "Data not found !.",
+                      "error": "Data not found !."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Accounts & Ledgers"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "LedgerMasterRequest": {
+        "type": "object",
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Exact firm name. Used only when `firmShortCode` is absent."
+          },
+          "firmShortCode": {
+            "type": "string",
+            "description": "Firm short code (`acc_firm_core.shortcode`). Takes precedence over `firmName`."
+          },
+          "ledgerName": {
+            "type": "string",
+            "description": "Substring to search for. Absent: all ledgers, array shape. Present (even empty): object shape."
+          }
+        },
+        "description": "All fields optional to the parser, but one of `firmShortCode` or `firmName` must identify a firm."
+      },
+      "LedgerMasterListSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successsfully get Ledger master details"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "value": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "value"
+              ]
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "LedgerMasterSearchSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successsfully get Ledger master details"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "description": "Key: ledger id. Value: ledger name.",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "LedgerMasterError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Invalid firm .",
+              "Data not found !.",
+              "System error occure in getLedgerMaster "
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      }
+    }
+  }
+}

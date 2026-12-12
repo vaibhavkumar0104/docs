@@ -1,0 +1,158 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "updateCheckInOut",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `updateCheckInOut`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Update Check-In and Check-Out Data",
+        "description": "Rebuilds the daily check-in/check-out summary (`employee_check_in_out_temp`) of the **whole firm** in the token, from `fromDate` up to today, from the raw punch log.\n\n**Auth:** ERP JWT (`Authorization` header), checked after `fromDate` is validated. No permission string is checked.\n\n**Always 200:** the servlet does not set a status for this action.\n\n**`departmentIds` and `empIds` are ignored.** The handler reads them from a map that only contains the required field `fromDate`, so they are always null and every employee of the firm is processed.\n\n**What the rebuild does** (`EmployeeServiceImpl.update_check_in_out`, own connection and transaction, rolled back on error):\n- drops and re-creates the database view `temp_att_view` over `employee_attendance_log` for the date range and firm (DDL: one view shared by all callers);\n- unless the firm setting `Calculate OUT From Last IN` is `true`, removes duplicate punches in the range;\n- for every summarised record, deletes the existing `employee_check_in_out_temp` row with the same record ID and inserts a fresh one (in/out time, worked time, OT, attendance code);\n- deletes summary rows in the range with neither in nor out time, adds absent rows for active employees with no row, and fills OUT-only days from the punch log.\n\nThe handler's own transaction does no work.\n\n`fromDate` is parsed leniently as `dd/MM/yyyy` (for example `32/01/2026` becomes 1 Feb 2026) and may not be later than now. If the rollback after an error itself throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.updateCheckInOut` → `EmployeeServiceImpl.update_check_in_out`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "updateCheckInOut"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCheckInOutRequest"
+              },
+              "example": {
+                "fromDate": "01/11/2026"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HTTP 200 for both outcomes. On error, `error` is `Error: ` followed by the reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateCheckInOutResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Rebuilt",
+                    "value": {
+                      "message": "Data updated from : 01/11/2026 to 12/12/2026"
+                    }
+                  },
+                  "futureDate": {
+                    "summary": "fromDate after today",
+                    "value": {
+                      "error": "Error: From date cannot be greater than today's date (12/12/2026)",
+                      "message": "Error"
+                    }
+                  },
+                  "missingDate": {
+                    "summary": "fromDate missing",
+                    "value": {
+                      "error": "Error: fromDate not available",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "HR - Attendance"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it. The `Bearer ` prefix is optional: the server strips it if present."
+      }
+    },
+    "schemas": {
+      "UpdateCheckInOutRequest": {
+        "type": "object",
+        "required": [
+          "fromDate"
+        ],
+        "properties": {
+          "fromDate": {
+            "type": "string",
+            "description": "Start date, `dd/MM/yyyy` (lenient parse). Must not be after now. The range ends today.",
+            "examples": [
+              "01/11/2026"
+            ]
+          },
+          "departmentIds": {
+            "type": "string",
+            "description": "**Ignored.** Read by the handler but always null (see description)."
+          },
+          "empIds": {
+            "type": "string",
+            "description": "**Ignored.** Read by the handler but always null (see description)."
+          }
+        }
+      },
+      "UpdateCheckInOutResponse": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Data updated from : <fromDate> to <today>` (both `dd/MM/yyyy`) on success, `Error` on failure."
+          },
+          "error": {
+            "type": "string",
+            "description": "Present only on failure. Errors raised inside the rebuild are the Java exception text, e.g. `Error: java.sql.SQLException: ...`."
+          }
+        }
+      }
+    }
+  }
+}

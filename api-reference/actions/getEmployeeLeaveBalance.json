@@ -1,0 +1,192 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getEmployeeLeaveBalance",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getEmployeeLeaveBalance`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Employee Leave Balance",
+        "description": "**No authentication.** The servlet branch and the handler check no token, header or session. Anyone who can reach `/APIServlet` can call it.\n\nReturns the leave balance of the employee with `employeeMobileNo` in the firm `firmName` (exact `acc_firm.name`). Read-only.\n\nLeave types are the firm's items named exactly `EL`, `CL`, `SL` or `CSL`. For each, the balance is credits minus debits of the employee's leave entries in inventory-JV vouchers (books of type `inventoryjv`) from 01/01/1979 to now, formatted with two decimals. A leave type with no entries is left out, so `data` can be an empty list.\n\nNote: the underlying report keys entries by voucher id, so if one voucher has several leave rows for the employee only one of them is counted.\n\nHandler: `APIServlet.java` → `AppAPI.getEmployeeLeaveBalance`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getEmployeeLeaveBalance"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveBalanceRequest"
+              },
+              "example": {
+                "firmName": "Acme Textiles",
+                "employeeMobileNo": "9898765432"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The servlet branch never calls `response.setStatus`, so every outcome, success or failure, is HTTP 200; tell them apart by the body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveBalanceResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Two leave types with entries",
+                    "value": {
+                      "message": "Employee Leave Balance",
+                      "data": [
+                        {
+                          "leaveType": "EL",
+                          "closingBalance": "12.50"
+                        },
+                        {
+                          "leaveType": "CSL",
+                          "closingBalance": "3.00"
+                        }
+                      ]
+                    }
+                  },
+                  "noEmployee": {
+                    "summary": "No employee with that mobile",
+                    "value": {
+                      "error": "Employee not found for mobile no: 9898765432",
+                      "message": "System Error"
+                    }
+                  },
+                  "badFirm": {
+                    "summary": "Unknown firm",
+                    "value": {
+                      "error": "Invalid firm name!",
+                      "message": "System Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "HR - Leave & Payroll"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "LeaveBalanceRequest": {
+        "type": "object",
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Firm name, exact `acc_firm.name`. Must not be blank."
+          },
+          "employeeMobileNo": {
+            "type": "string",
+            "description": "`employee.mobile` of an employee in the firm. Must not be blank."
+          }
+        },
+        "required": [
+          "firmName",
+          "employeeMobileNo"
+        ]
+      },
+      "LeaveBalanceResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "enum": [
+                  "Employee Leave Balance"
+                ]
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "leaveType": {
+                      "type": "string",
+                      "description": "Leave item name.",
+                      "enum": [
+                        "EL",
+                        "CL",
+                        "SL",
+                        "CSL"
+                      ]
+                    },
+                    "closingBalance": {
+                      "type": "string",
+                      "description": "Credits minus debits, `0.00` format; can be negative."
+                    }
+                  },
+                  "required": [
+                    "leaveType",
+                    "closingBalance"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "message",
+              "data"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
+                "description": "Error text (usually the caught exception's message). The key is omitted when that message is null (for example a NullPointerException), because org.json drops null values."
+              },
+              "message": {
+                "type": "string",
+                "description": "Always `System Error` on failure.",
+                "enum": [
+                  "System Error"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

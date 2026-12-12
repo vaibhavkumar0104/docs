@@ -1,0 +1,212 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "deleteSalaryComputation",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `deleteSalaryComputation`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Delete Salary Computation",
+        "description": "Deletes the computed salary vouchers of the listed employees for one month, together with their loan-recovery and TDS vouchers.\n\n**Auth:** ERP JWT (`Authorization` header), checked **before** the body is read. No permission string is checked.\n\n**Always 200:** the servlet does not set a status for this action.\n\n**Steps:**\n1. `month` must be 1–12 and `year` > 0; `employeeDetails` must be a non-empty array and every entry needs non-blank `empId`, `empCode` and `name` (`emp_name` is accepted in place of `name`).\n2. If the HR module is locked for that month (`lock_unlock_duration_details`, module `HR`), returns `message: \"Error\"` with the reason in **`data`** (not `error`).\n3. If any listed employee has a salary voucher (voucher book name like `salary%`) dated after the end of the month, nothing is deleted and the request fails with `Next Month's Salary is computed, So this month's Salary can not delete ` (trailing space). This check is not limited to the token's firm.\n4. For each employee: looks up the voucher in this firm's book `salary<YYYY><MM>` whose serial number equals the employee's ID. If found, deletes it and writes a log entry; then looks for a voucher in book `Loan_Recovery` and one in `Auto TDS Deduction` with serial number `<year + month><empId>` (the year and month are added arithmetically, e.g. 2026 + 4 = `2030`, then the ID is appended). The loan voucher's linked `loan_application` rows are reset to `status = 1`, `completeddate = NULL`, and both vouchers are deleted and logged. Employees with no salary voucher are skipped silently; the request still succeeds.\n\n`empCode` and `name` are only used in the log text.\n\n**Transaction:** the deletion runs in its own connection and transaction inside `EmployeeServiceImpl.DeleteJVforHR`, which commits on success and rolls back on failure. The handler's own transaction does no work.\n\nHandler: `APIServlet.java` → `AppAPI.deleteSalaryComputation` → `EmployeeServiceImpl.DeleteJVforHR`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "deleteSalaryComputation"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteSalaryComputationRequest"
+              },
+              "example": {
+                "month": 10,
+                "year": 2026,
+                "employeeDetails": [
+                  {
+                    "empId": "412",
+                    "empCode": "E1023",
+                    "name": "Ravi Patel"
+                  },
+                  {
+                    "empId": "415",
+                    "empCode": "E1026",
+                    "name": "Meena Shah"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HTTP 200 for every outcome. See the examples for the four response shapes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteSalaryComputationResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Deleted (also returned when no employee had a salary voucher)",
+                    "value": {
+                      "message": "Salary Computation For Current Month Deleted Successfully."
+                    }
+                  },
+                  "nextMonthComputed": {
+                    "summary": "A later salary exists",
+                    "value": {
+                      "error": "Next Month's Salary is computed, So this month's Salary can not delete ",
+                      "message": "Error"
+                    }
+                  },
+                  "validation": {
+                    "summary": "Validation or token failure: the exception text is also returned in data",
+                    "value": {
+                      "error": "Invalid Month!",
+                      "message": "Error",
+                      "data": "java.lang.Exception: Invalid Month!"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Authorization header is missing or empty.",
+                      "message": "Error",
+                      "data": "java.lang.Exception: Error: Authorization header is missing or empty."
+                    }
+                  },
+                  "locked": {
+                    "summary": "HR module locked: reason is in data, no error key",
+                    "value": {
+                      "message": "Error",
+                      "data": "HR module is locked for selected period. You can't delete compute salary for this month."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "HR - Leave & Payroll"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it. The `Bearer ` prefix is optional: the server strips it if present."
+      }
+    },
+    "schemas": {
+      "DeleteSalaryComputationRequest": {
+        "type": "object",
+        "required": [
+          "month",
+          "year",
+          "employeeDetails"
+        ],
+        "properties": {
+          "month": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12,
+            "description": "Month 1–12. A numeric string is also accepted; decimals are truncated."
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Four-digit year. A numeric string is also accepted."
+          },
+          "employeeDetails": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "empId",
+                "empCode",
+                "name"
+              ],
+              "properties": {
+                "empId": {
+                  "type": "string",
+                  "description": "Employee ID (`employee.id`). Read as text and parsed as an integer; a number is also accepted. A non-integer value fails the request."
+                },
+                "empCode": {
+                  "type": "string",
+                  "description": "Employee code. Required, used only in the log text."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Employee name. Required (or `emp_name`), used only in the log text."
+                },
+                "emp_name": {
+                  "type": "string",
+                  "description": "Used when `name` is absent."
+                }
+              }
+            }
+          }
+        }
+      },
+      "DeleteSalaryComputationResponse": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Success text, or `Error`."
+          },
+          "error": {
+            "type": "string",
+            "description": "Failure reason. Absent on success and on the HR-locked response."
+          },
+          "data": {
+            "type": "string",
+            "description": "On the HR-locked response: the reason. On a validation, token or other exception: the Java exception's `toString()` (for example `java.lang.Exception: Invalid Month!`). Absent otherwise."
+          }
+        }
+      }
+    }
+  }
+}

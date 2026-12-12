@@ -1,0 +1,264 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appSaveVoucherOfGreigeInward",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appSaveVoucherOfGreigeInward`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Save Greige Inward Voucher",
+        "description": "Saves a Greige Inward (weaving production) voucher for one or more rolls of one weaving machine, synchronously.\n\nNo token: the acting user is identified by `registeredMobileNumber` or `userName` in the body only (no password).\n\nBody parsing: required fields are read one after another inside a `try` whose exceptions are ignored, starting with `voucherBookName`. A missing field stops parsing at that point, so it and every later field (including `userName`, `registeredMobileNumber`, `startMeter`, `stopMeter`) are treated as null. The save step then fails with a NullPointerException, reported as `Error <message>` (the message text depends on the JVM).\n\nValidation and save (`AppAPI.saveVoucherOfGreigeInward(LinkedHashMap)`): looks up firm, voucher book, warp and weft wastage books, design item `<designNo>-Greige`, the `Greige` colour, the user (by `registeredMobileNumber` or `userName`), and the machine; checks RPM is an integer, `startMeter < stopMeter`, `doff` is `true` when `isLastDoff`, the book's default godown, Shift IC, shift and operator, a non-empty `rollNo` and `rollMeter > 0`, and that every roll starts with `<machineNo>-`. Weight per roll = `rollMeter * gsm * (weaving_width / 39.370) / 1000` from the design master.\n\nSide effects: inserts a row in `mv_folding_process` as a per-machine lock (if that insert fails: `Production Voucher is in process for this machine.`), inserts a `Greige_Inward` voucher dated now via `WeavingServiceImpl.insertVoucher`, then deletes the lock row. When `isLastDoff` is true and wastage rows exist, it also saves warp/weft wastage vouchers via `WeavingServiceImpl.saveWarpWeftWastage`. The wastage save is separate from the greige voucher: if it fails the greige voucher stays and the response is still the success message, with `Last doffing is not done` appended. Success messages contain HTML `<br>` tags.\n\nResponse is JSON printed with `Content-Type: text/html;charset=UTF-8` (the branch does not set a JSON content type). Status is always 200; errors are reported in the body. On success `message` and `data` both hold the same result text.\n\nHandler: `APIServlet.java` → `AppAPI.saveVoucherOfGreigeInward` (request overload, which calls the `LinkedHashMap` overload).",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appSaveVoucherOfGreigeInward"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GreigeInwardRequest"
+              },
+              "example": {
+                "firmName": "Demo Textiles",
+                "voucherBookName": "Greige Inward",
+                "rollMeter": "112.5",
+                "rollNo": "M12-57",
+                "machineNo": "M12",
+                "designNo": "D-1045",
+                "doff": "true",
+                "isLastDoff": "false",
+                "warpBookName": "Warp Wastage",
+                "weftBookName": "Weft Wastage",
+                "autoWastageType": "Both",
+                "rpm": "320",
+                "registeredMobileNumber": "9876543210",
+                "startMeter": "0",
+                "stopMeter": "112.5"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success (`message` and `data` both the result text) or error (`error` and `message`, usually identical).",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GreigeSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ]
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "Saved",
+                    "value": {
+                      "message": "Success: serialNo: 845 has been Successfully Inserted..",
+                      "data": "Success: serialNo: 845 has been Successfully Inserted.."
+                    }
+                  },
+                  "badRoll": {
+                    "summary": "Roll does not match machine",
+                    "value": {
+                      "error": "MachineName and RollNo is not matching !",
+                      "message": "MachineName and RollNo is not matching !"
+                    }
+                  },
+                  "locked": {
+                    "summary": "Machine busy",
+                    "value": {
+                      "error": "Production Voucher is in Process for this machine.",
+                      "message": "Production Voucher is in process for this machine."
+                    }
+                  },
+                  "noUser": {
+                    "summary": "User not found",
+                    "value": {
+                      "error": "9876543210 Mobile No. is not register !",
+                      "message": "Invalid User "
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Weaving & Production"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "GreigeInwardRequest": {
+        "type": "object",
+        "required": [
+          "firmName",
+          "voucherBookName",
+          "rollMeter",
+          "rollNo",
+          "machineNo",
+          "designNo",
+          "doff",
+          "isLastDoff",
+          "warpBookName",
+          "weftBookName",
+          "autoWastageType",
+          "rpm"
+        ],
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Firm name (`acc_firm_core.name`)."
+          },
+          "voucherBookName": {
+            "type": "string",
+            "description": "Greige Inward voucher book name in the firm. Its default properties must supply `godown`, `Shift_IC`, `operator_name` (and `Shift` when `shift` is not sent)."
+          },
+          "rollMeter": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Meters per roll, parsed with `Double.parseDouble`; must be > 0."
+          },
+          "rollNo": {
+            "type": "string",
+            "description": "Comma-separated roll numbers; each must start with `<machineNo>-` (case-insensitive). One voucher row per roll, each with `rollMeter` meters."
+          },
+          "machineNo": {
+            "type": "string",
+            "description": "Weaving machine name in the firm."
+          },
+          "designNo": {
+            "type": "string",
+            "description": "Design name; the item `<designNo>-Greige` must exist."
+          },
+          "doff": {
+            "type": "string",
+            "description": "`true` (case-insensitive) marks the rows as doffed, with the server's current time as doff time. Any other value: not doffed."
+          },
+          "isLastDoff": {
+            "type": [
+              "boolean",
+              "string"
+            ],
+            "description": "`Boolean.parseBoolean`: only `true` (case-insensitive) is true. When true, `doff` must be `true`, and after saving the voucher the server also posts auto-wastage vouchers."
+          },
+          "warpBookName": {
+            "type": "string",
+            "description": "Warp wastage voucher book name in the firm. Required even when `isLastDoff` is false."
+          },
+          "weftBookName": {
+            "type": "string",
+            "description": "Weft wastage voucher book name in the firm. Required even when `isLastDoff` is false."
+          },
+          "autoWastageType": {
+            "type": "string",
+            "description": "Which wastage rows to post on last doff: `Warp`, `Weft` (case-insensitive), anything else = both. Not validated."
+          },
+          "rpm": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Must parse as an integer (`RPM Should be Integer :<rpm>`). Stored as sent."
+          },
+          "shift": {
+            "type": "string",
+            "description": "Optional shift name. When absent, the book's default `Shift` is used."
+          },
+          "userName": {
+            "type": "string",
+            "description": "ERP user name. One of `registeredMobileNumber` or `userName` is required; `registeredMobileNumber` wins when both are sent."
+          },
+          "registeredMobileNumber": {
+            "type": "string",
+            "description": "User's registered contact number in the firm."
+          },
+          "startMeter": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Optional, default `0.0`. Must be less than `stopMeter`."
+          },
+          "stopMeter": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Optional, default `rollMeter`."
+          }
+        }
+      },
+      "GreigeSuccess": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Success: serialNo: <n> has been Successfully Inserted..`, possibly followed by `<br><br> Wastage voucher <br> Last doffing is done : <br>...` or `... Last doffing is not done <br> error: ...`."
+          },
+          "data": {
+            "type": "string",
+            "description": "Same text as `message`."
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "description": "Printed by `APIServlet.proccessResponse`. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      }
+    }
+  }
+}

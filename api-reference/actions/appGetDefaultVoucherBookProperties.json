@@ -1,0 +1,149 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetDefaultVoucherBookProperties",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetDefaultVoucherBookProperties`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Default Properties of Voucher Book",
+        "description": "Returns the default property values configured on a voucher book (`master_properties` rows named `default_<name>`, returned with the `default_` prefix removed). Rows with an empty name or value are skipped. For known names the stored master name is resolved to an id (for example `godown`, `fromgodown`, `togodown`, `category_godown`, `fromcategorygodown`, `cost_center`, `vat_sale_type`, `cash`, `bank`, `supplier`, `Shift_IC`, `Shift`, `operator_name`, `billedto`); other names are returned as stored. The full resolution rules are in `FirmServiceImpl.getDefaultPropertyValuesForVoucherBook`.\n\nNo authentication: the servlet branch and handler check no token, session or password.\n\nRead-only. The handler never closes its DB connection (no `finally`).\n\nResponse `Content-Type: application/json`. Status is always 200 (the branch never calls `setStatus`); errors are reported in the body.\n\nHandler: `APIServlet.java` → `AppAPI.getDefaultVoucherBookProperties`.\n\nPOST with the same query/form parameters also works: the servlet handles GET and POST identically.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetDefaultVoucherBookProperties"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "firmName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Firm name (`acc_firm_core.name`)."
+          },
+          {
+            "name": "voucherBookName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Voucher book name in that firm (any voucher type)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/VoucherBookPropsSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ]
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "Properties",
+                    "value": {
+                      "message": "Successfully get VoucherBook Properties",
+                      "data": {
+                        "godown": "5",
+                        "Shift": "2",
+                        "operator_name": "14",
+                        "Shift_IC": "9"
+                      }
+                    }
+                  },
+                  "noBook": {
+                    "summary": "Unknown book",
+                    "value": {
+                      "error": "Invalid VoucherBook :Greige X",
+                      "message": "Invalid VoucherBook."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "VoucherBookPropsSuccess": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successfully get VoucherBook Properties"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Property name (without `default_`) → value or resolved id. Empty object when the book has no defaults."
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "description": "`message` is `Invalid firm.`, `Invalid VoucherBook.` or `System error occure during get VoucherBook Properties`.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      }
+    }
+  }
+}

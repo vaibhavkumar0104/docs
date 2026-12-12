@@ -1,0 +1,257 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "teamAttendanceByDate",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `teamAttendanceByDate`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Get Team Attendance by Date",
+        "description": "Returns, for one date, the attendance of the active employees who report to a given employee.\n\nNo authentication: the handler checks no token, header or credential. Anyone who can reach the server can call it.\n\nThe manager is found by `reportingToMobileNo` matched against **`employee.machine_code`** in the firm (not found → `Emp_Code of Reporting To not found!`).\n\n`mode` (case-insensitive):\n- `Summary`: counts of active reportees with / without an `IN` punch in `employee_attendance_log` on that date.\n- `Details`: one row per active reportee in the firm with first `IN` and last `OUT` punch (`dd/MM/yyyy HH:mm`, empty string if none) and the leave-type shortcode from `employee_attendance` for that date. `name` is `concat(name, ' ', secondName)`, which is null when `secondName` is null. An empty list is an error: `Data not found`.\n- anything else: `Invalid Mode`.\n\nThe servlet never calls `response.setStatus` for this action, so every outcome, including errors, is HTTP 200; check `message`/`error` in the body.\n\nHandler: `APIServlet.java` → `AppAPI.getTeamAttendanceByDate`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "teamAttendanceByDate"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamAttendanceRequest"
+              },
+              "example": {
+                "firmId": "12",
+                "reportingToMobileNo": "1001",
+                "mode": "Details",
+                "date": "12/12/2026"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Summary or detail data, or an error envelope (still HTTP 200).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TeamAttendanceSummaryResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TeamAttendanceDetailsResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "summary": {
+                    "summary": "mode = Summary",
+                    "value": {
+                      "message": "Success",
+                      "data": {
+                        "present": 14,
+                        "absent": 3
+                      }
+                    }
+                  },
+                  "details": {
+                    "summary": "mode = Details",
+                    "value": {
+                      "message": "Success",
+                      "data": [
+                        {
+                          "emp_code": "E1045",
+                          "name": "Ramesh Patel",
+                          "in": "12/12/2026 08:58",
+                          "out": "12/12/2026 18:04",
+                          "status": ""
+                        },
+                        {
+                          "emp_code": "E1046",
+                          "name": "Suresh Shah",
+                          "in": "",
+                          "out": "",
+                          "status": "CL"
+                        }
+                      ]
+                    }
+                  },
+                  "noManager": {
+                    "summary": "Manager not found",
+                    "value": {
+                      "error": "Emp_Code of Reporting To not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "badMode": {
+                    "summary": "Invalid mode",
+                    "value": {
+                      "error": "Invalid Mode",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "HR - Attendance"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "TeamAttendanceRequest": {
+        "type": "object",
+        "required": [
+          "firmId",
+          "reportingToMobileNo",
+          "mode",
+          "date"
+        ],
+        "properties": {
+          "firmId": {
+            "type": "string",
+            "description": "Firm id (`acc_firm.id`)."
+          },
+          "reportingToMobileNo": {
+            "type": "string",
+            "description": "Manager's `employee.machine_code` (despite the name)."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "Summary",
+              "Details"
+            ],
+            "description": "Case-insensitive; other values give `Invalid Mode`."
+          },
+          "date": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`."
+          }
+        }
+      },
+      "TeamAttendanceSummaryResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "present": {
+                "type": "integer"
+              },
+              "absent": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "TeamAttendanceDetailsResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "emp_code": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "in": {
+                  "type": "string"
+                },
+                "out": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "Leave-type shortcode, or empty string."
+                }
+              }
+            }
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Failure envelope. `error` is the exception text; it is omitted when the exception had no message (for example a NullPointerException).",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text. Omitted when the underlying exception message is null."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

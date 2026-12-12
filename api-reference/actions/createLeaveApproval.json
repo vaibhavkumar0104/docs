@@ -1,0 +1,202 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "createLeaveApproval",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `createLeaveApproval`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create Approved Leave",
+        "description": "**No authentication.** The servlet branch and the handler check no token, header or session. Anyone who can reach `/APIServlet` can call it. The approver is whoever owns `approveByMobileNo` (first `users` row with that `contact_no`, any firm); no permission string is checked.\n\nRecords an approved leave for the employee with `employeeMobileNo` in the firm `firmName` (exact `acc_firm.name`).\n\n**Writes** a `leave_approval` row (`issystem` = 1, `remark` = `reason`, `leave_type` as mapped below, created by the approver) and one `leave_approval_details` row per day from `leaveFrom` to `leaveTo` inclusive. Fails with `Leave already found within date criteria!` if the employee already has a leave overlapping the range. No explicit transaction is used: statements run in the connection's default (auto-commit) mode.\n\n`leaveType` is optional: `Casual Leave` becomes `CSL`, `Sick Leave` becomes `SL`, `Earned Leave` becomes `EL` (case-insensitive); **any other value is stored as sent** and absence stores NULL. `leaveTo` is not checked against `leaveFrom`: a `leaveTo` before `leaveFrom` creates the header row with no day rows. `approveByMobileNo` is not checked for blank.\n\nOn success `data` is always an empty list; the new leave id is not returned.\n\nHandler: `APIServlet.java` → `AppAPI.createLeaveApproval`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createLeaveApproval"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaveApprovalRequest"
+              },
+              "example": {
+                "firmName": "Acme Textiles",
+                "approveByMobileNo": "9825012345",
+                "employeeMobileNo": "9898765432",
+                "leaveFrom": "10/04/2025",
+                "leaveTo": "12/04/2025",
+                "reason": "Family function",
+                "leaveType": "Casual Leave"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The servlet branch never calls `response.setStatus`, so every outcome, success or failure, is HTTP 200; tell them apart by the body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeaveApprovalResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Leave recorded",
+                    "value": {
+                      "message": "Leave approval has been created successfully",
+                      "data": []
+                    }
+                  },
+                  "overlap": {
+                    "summary": "Overlapping leave exists",
+                    "value": {
+                      "error": "Leave already found within date criteria!",
+                      "message": "System Error"
+                    }
+                  },
+                  "badApprover": {
+                    "summary": "approveByMobileNo matches no user",
+                    "value": {
+                      "error": "Invalid approved user or user not found!",
+                      "message": "System Error"
+                    }
+                  },
+                  "badDate": {
+                    "summary": "leaveTo not dd/MM/yyyy",
+                    "value": {
+                      "error": "Invalid Leave To Date, it should be DD/MM/YYYY",
+                      "message": "System Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "HR - Leave & Payroll"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "LeaveApprovalRequest": {
+        "type": "object",
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Firm name, exact `acc_firm.name`. Must not be blank."
+          },
+          "approveByMobileNo": {
+            "type": "string",
+            "description": "Approver's `users.contact_no`."
+          },
+          "employeeMobileNo": {
+            "type": "string",
+            "description": "`employee.mobile` of an employee in the firm. Must not be blank."
+          },
+          "leaveFrom": {
+            "type": "string",
+            "description": "`dd/MM/yyyy` (lenient parse)."
+          },
+          "leaveTo": {
+            "type": "string",
+            "description": "`dd/MM/yyyy` (lenient parse). Not checked to be on or after `leaveFrom`."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Stored as the leave remark. Required key; may be empty."
+          },
+          "leaveType": {
+            "type": "string",
+            "description": "Optional. `Casual Leave`, `Sick Leave` and `Earned Leave` are mapped to `CSL`, `SL`, `EL`; any other value is stored unchanged.",
+            "examples": [
+              "Casual Leave",
+              "Sick Leave",
+              "Earned Leave"
+            ]
+          }
+        },
+        "required": [
+          "firmName",
+          "approveByMobileNo",
+          "employeeMobileNo",
+          "leaveFrom",
+          "leaveTo",
+          "reason"
+        ]
+      },
+      "LeaveApprovalResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "enum": [
+                  "Leave approval has been created successfully"
+                ]
+              },
+              "data": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "message",
+              "data"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
+                "description": "Error text (usually the caught exception's message). The key is omitted when that message is null (for example a NullPointerException), because org.json drops null values."
+              },
+              "message": {
+                "type": "string",
+                "description": "Always `System Error` on failure.",
+                "enum": [
+                  "System Error"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

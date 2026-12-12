@@ -1,0 +1,150 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGradeMaster",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGradeMaster`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Grade Master",
+        "description": "Returns the firm's grades: `static_lookup_master` rows with `master_type = 'Grade Master'` and `name = 'Grade'` for the firm, as a map of id to grade name.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\nPOST works the same as GET (the servlet treats both the same); `firmName` is read with `getParameter`.\n\nRead-only. The handler opens a connection with auto-commit off and never closes it. A SQL error in the lookup is swallowed and reported as `Data not found !.`.\n\nThe servlet branch never calls `response.setStatus`, so every outcome, including errors, is returned with HTTP 200. Tell success from failure by the presence of `error`.\n\nHandler: `APIServlet.java` → `AppAPI.getGradeMaster`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGradeMaster"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "firmName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact firm name (`acc_firm_core.name`). Missing or unknown gives `Invalid firm :<name>`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or error; both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GradeMasterSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GradeMasterError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Grades found",
+                    "value": {
+                      "message": "Successsfully get grade master details",
+                      "data": {
+                        "101": "A",
+                        "102": "B",
+                        "103": "Fresh"
+                      }
+                    }
+                  },
+                  "badFirm": {
+                    "summary": "Unknown firm",
+                    "value": {
+                      "message": "Invalid firm .",
+                      "error": "Invalid firm :Acme Textiles"
+                    }
+                  },
+                  "none": {
+                    "summary": "No grades",
+                    "value": {
+                      "message": "Data not found !.",
+                      "error": "Data not found !."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "GradeMasterSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successsfully get grade master details"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "description": "Key: grade id (`static_lookup_master.id`). Value: grade name. If two rows share a name, only one id survives.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "GradeMasterError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Invalid firm .",
+              "Data not found !.",
+              "System error occure in getGradeMaster "
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,208 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getMachineDetails",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getMachineDetails`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "List Machines",
+        "description": "Returns the machines (`machine` table) of one firm with their work centre.\n\nNo authentication: the handler checks no token, header or credential. Anyone who can reach the server can call it.\n\n`firm_name` must match `acc_firm_core.name` exactly (`Invalid firm name: <name>`). Machines whose work centre, creator or modifier does not resolve are omitted (inner joins). Archived machines are included. An empty result is returned as an error: `No data found.`\n\nThe servlet never calls `response.setStatus` for this action, so every outcome, including errors, is HTTP 200; check `message`/`error` in the body.\n\nHandler: `APIServlet.java` → `AppAPI.getMachineDetails`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getMachineDetails"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MachineRequest"
+              },
+              "example": {
+                "firm_name": "Demo Textiles"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Machine list, or an error envelope (still HTTP 200).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/MachineListResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Machines",
+                    "value": {
+                      "message": "success",
+                      "data": [
+                        {
+                          "firm_name": "Demo Textiles",
+                          "shortcode": "JET1",
+                          "machine": "Jet Dyeing 1",
+                          "work_center": "Dyeing",
+                          "description": "",
+                          "created_on": "01/04/2024 10:15",
+                          "modified_on": "02/04/2024 09:00",
+                          "modified_by": "admin",
+                          "created_by": "admin",
+                          "status": "Active"
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "summary": "No machines",
+                    "value": {
+                      "error": "No data found.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "MachineRequest": {
+        "type": "object",
+        "required": [
+          "firm_name"
+        ],
+        "properties": {
+          "firm_name": {
+            "type": "string",
+            "description": "Exact firm name."
+          }
+        }
+      },
+      "MachineListResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "firm_name": {
+                  "type": "string"
+                },
+                "shortcode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "machine": {
+                  "type": "string"
+                },
+                "work_center": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string",
+                  "description": "Empty string when null."
+                },
+                "created_on": {
+                  "type": "string",
+                  "description": "`dd/MM/yyyy HH:mm`"
+                },
+                "modified_on": {
+                  "type": "string",
+                  "description": "`dd/MM/yyyy HH:mm`"
+                },
+                "modified_by": {
+                  "type": "string"
+                },
+                "created_by": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "Active",
+                    "Archive"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Failure envelope. `error` is the exception text; it is omitted when the exception had no message (for example a NullPointerException).",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text. Omitted when the underlying exception message is null."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

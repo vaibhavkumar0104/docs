@@ -1,0 +1,257 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "employeeAttendanceByDate",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `employeeAttendanceByDate`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Employee Attendance By Date Range",
+        "description": "Returns one entry per day from `fromDate` to `toDate` (inclusive) for the employee identified by the JWT: first IN punch, last OUT punch and leave-type status.\n\n**Authentication:** a JWT in the body field `Token` (not the `Authorization` header, so no OpenAPI security scheme applies). The token is verified (`AuthServiceImpl.validateJWTTokenExpiry`) and must carry `MobileNumber` and `companyErpShortCode`. The firm is the `acc_firm_core` row whose `shortcode` equals `companyErpShortCode`; the employee is the first `employee` of that firm whose **`machine_code`** equals `MobileNumber`. No permission is checked.\n\nDates are `dd/MM/yyyy`, parsed leniently (`32/01/2026` becomes 1 Feb 2026). The range size is not limited. If `toDate` is before `fromDate` the result is `Data not found`.\n\nRead-only. Errors are returned as HTTP 200 with `message: \"Error\"`; most are prefixed `Error : `, and token failures are prefixed twice (`Error : Error : ...` for a malformed token). The body is read as raw JSON (`readFromJsonObject`); an empty or non-JSON body returns the error envelope, for example `A JSONObject text must begin with '{' at character 0`. If closing the statement or result set in the handler's `finally` block throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.getEmployeeAttendanceByDate`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "employeeAttendanceByDate"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmployeeAttendanceByDateRequest"
+              },
+              "example": {
+                "Token": "eyJhbGciOiJIUzI1NiJ9.eyJNb2JpbGVOdW1iZXIiOiI5ODc2NTQzMjEwIiwiY29tcGFueUVycFNob3J0Q29kZSI6IkFCQyIsImV4cCI6MTc5OTk5OTk5OX0.sig",
+                "fromDate": "01/11/2026",
+                "toDate": "03/11/2026"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. Either the success envelope or the error envelope; see the examples.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/EmployeeAttendanceByDateResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Three days",
+                    "value": {
+                      "message": "Success",
+                      "data": [
+                        {
+                          "date": "01/11/2026",
+                          "in": "01/11/2026 09:02",
+                          "out": "01/11/2026 18:10",
+                          "status": null
+                        },
+                        {
+                          "date": "02/11/2026",
+                          "in": "",
+                          "out": "",
+                          "status": "CL"
+                        },
+                        {
+                          "date": "03/11/2026",
+                          "in": "",
+                          "out": "",
+                          "status": ""
+                        }
+                      ]
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Token missing or empty",
+                    "value": {
+                      "error": "Error : Token parameter not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "noFromDate": {
+                    "summary": "fromDate missing",
+                    "value": {
+                      "error": "Error : JSONObject[\"fromDate\"] not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "badDate": {
+                    "summary": "Date not dd/MM/yyyy",
+                    "value": {
+                      "error": "Error : Unparseable date: \"2026-11-01\"",
+                      "message": "Error"
+                    }
+                  },
+                  "expired": {
+                    "summary": "Token expired",
+                    "value": {
+                      "error": "Error : Token is expired ! ",
+                      "message": "Error"
+                    }
+                  },
+                  "badSignature": {
+                    "summary": "Token signature does not verify",
+                    "value": {
+                      "error": "Error : Invalid Token, Token is not verified ! ",
+                      "message": "Error"
+                    }
+                  },
+                  "noEmployee": {
+                    "summary": "No employee with that machine_code",
+                    "value": {
+                      "error": "Emp_Code not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "noFirm": {
+                    "summary": "Shortcode not in acc_firm_core",
+                    "value": {
+                      "error": "Firm not found by using the given shortcode: ABC",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "HR - Attendance"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "EmployeeAttendanceByDateRequest": {
+        "type": "object",
+        "properties": {
+          "Token": {
+            "type": "string",
+            "description": "ERP JWT, sent **in the body**, not in the `Authorization` header. Verified with the HMAC secret hard-coded in `AuthServiceImpl`; `exp` must not be in the past. No `Bearer ` prefix is stripped."
+          },
+          "fromDate": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`."
+          },
+          "toDate": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`."
+          }
+        },
+        "required": [
+          "Token",
+          "fromDate",
+          "toDate"
+        ]
+      },
+      "EmployeeAttendanceByDateResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "description": "One entry per day in the range, in date order.",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceDay"
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "AttendanceDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`."
+          },
+          "in": {
+            "type": "string",
+            "description": "Earliest IN punch, `dd/MM/yyyy HH:mm`, or empty string."
+          },
+          "out": {
+            "type": "string",
+            "description": "Latest OUT punch, `dd/MM/yyyy HH:mm`, or empty string."
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`leave_type.shortcode` for the day. Empty string on days with no punch and no attendance row; `null` on days that have punches but no attendance row."
+          }
+        },
+        "required": [
+          "date",
+          "in",
+          "out",
+          "status"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

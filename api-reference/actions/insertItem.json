@@ -1,0 +1,303 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "insertItem",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `insertItem`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create Item",
+        "description": "**No authentication.** The servlet branch and the handler check no token, header or session. Anyone who can reach `/APIServlet` can call it. The creating user is taken from the `user` field in the body (any existing `users.USER_NAME`); no permission is checked.\n\nCreates an item master in the firm named by `firm` (exact match on `acc_firm.name`). Every body field is read with `getString`, so **every field must be present** (it may be an empty string where noted). A missing field fails with `500 Server Error` and `Internal server error JSONObject[\"<field>\"] not found.`, except `firm`, whose absence (or an unparseable body) shows up as `Firm not found !`.\n\nValidation, in order: shortcode not already used in the firm; `godown` (if not blank) exists in the firm; `status` is `Active` or `Archive` (case-insensitive); `item_group` and `item_type` exist in the firm; `unit` exists (global `units` table); `user` exists (global); `hsn_code` matches an `hsn_code.name`; `inventory_nature` is blank, `Stock` or `Non-Stock` (case-insensitive).\n\n**Writes** (one transaction, committed by `MasterServiceImpl.insertLedgerWithItems`, rolled back on any of its error codes): five ledgers `<name>-Purchase`, `<name>-Sale`, `<name>-PO`, `<name>-PurchaseReturn`, `<name>-SaleReturn`; the `items` row; an `item_unit_properties` row for the base unit; and six `master_properties` rows (`advanced_inventory_nature`, `advanced_minimum_stock_level`, `advanced_reorder_level`, `advanced_valuation_method`, `advanced_add_valuation_method`, `advanced_costing_method`).\n\nNot settable / ignored: `client_item_id` is required but never used; MRP and brokerage are not written (the item gets NULL). `valuation_method`, `additional_valuation_method` and `costing_method` are stored as given with no validation (blank defaults: `FIFO`, `Actual`, `Default`).\n\nThe response does not return the new item id. Status and outcome are in `message` (`200 OK`, `400 Bad Request`, `500 Server Error`), but the HTTP status is always 200.\n\nHandler: `APIServlet.java` → `APIItem.insertItem`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "insertItem"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsertItemRequest"
+              },
+              "example": {
+                "firm": "Acme Textiles",
+                "client_item_id": "EXT-7781",
+                "name": "Cotton Yarn 40s",
+                "short_code": "CY40",
+                "item_group": "Yarn",
+                "description": "Combed cotton yarn 40s",
+                "unit": "Kgs.",
+                "min_stock_level": "100",
+                "hsn_classification_num": "",
+                "item_type": "Raw Material",
+                "default_tax": "5",
+                "inventory_nature": "Stock",
+                "reorder_level": "250",
+                "hsn_code": "5205",
+                "godown": "Main Godown",
+                "status": "Active",
+                "valuation_method": "",
+                "additional_valuation_method": "",
+                "costing_method": "",
+                "user": "admin"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The servlet branch never calls `response.setStatus`, so every outcome, success or failure, is HTTP 200; tell them apart by the body. Success is `message: \"200 OK\"` with `data: \"Item inserted.\"`; failures have `error` and `message` `400 Bad Request`, `500 Server Error` or `Firm not found!`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsertItemResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Item created",
+                    "value": {
+                      "message": "200 OK",
+                      "data": "Item inserted."
+                    }
+                  },
+                  "firmNotFound": {
+                    "summary": "No firm with that name, or body unreadable",
+                    "value": {
+                      "error": "Firm not found !",
+                      "message": "400 Bad Request"
+                    }
+                  },
+                  "dupShortcode": {
+                    "summary": "Short code already used in the firm",
+                    "value": {
+                      "error": "Shortcode already exist!",
+                      "message": "400 Bad Request"
+                    }
+                  },
+                  "badStatus": {
+                    "summary": "status not Active/Archive",
+                    "value": {
+                      "error": "Invalid Status!",
+                      "message": "400 Bad Request"
+                    }
+                  },
+                  "missingField": {
+                    "summary": "A body field is absent",
+                    "value": {
+                      "error": "Internal server error JSONObject[\"costing_method\"] not found.",
+                      "message": "500 Server Error"
+                    }
+                  },
+                  "itemNotInserted": {
+                    "summary": "items insert failed, e.g. non-integer hsn_classification_num",
+                    "value": {
+                      "error": "Item Not Inserted...",
+                      "message": "400 Bad Request"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "InsertItemRequest": {
+        "type": "object",
+        "properties": {
+          "firm": {
+            "type": "string",
+            "description": "Firm name, exact match on `acc_firm.name`. Concatenated into SQL."
+          },
+          "client_item_id": {
+            "type": "string",
+            "description": "Required (read with `getString`) but not used anywhere."
+          },
+          "name": {
+            "type": "string",
+            "description": "Item name. Also the prefix of the five ledgers created."
+          },
+          "short_code": {
+            "type": "string",
+            "description": "Item short code; must not already exist in the firm. If blank, the item gets a generated short code ending in `_A` (unless an item with an empty short code already exists, which fails the duplicate check)."
+          },
+          "item_group": {
+            "type": "string",
+            "description": "Existing `item_group.name` in the firm. Its purchase and sale ledger groups (and return groups) must be set, otherwise the request fails."
+          },
+          "description": {
+            "type": "string",
+            "description": "Stored in `items.discription`. May be empty."
+          },
+          "unit": {
+            "type": "string",
+            "description": "Existing `units.name` (not firm-scoped)."
+          },
+          "min_stock_level": {
+            "type": "string",
+            "description": "Number as string; blank means 0. Non-numeric fails with 500."
+          },
+          "hsn_classification_num": {
+            "type": "string",
+            "description": "Integer as string; trimmed; blank means 0. A non-integer makes the items insert fail (`Item Not Inserted...`)."
+          },
+          "item_type": {
+            "type": "string",
+            "description": "Existing `item_type.name` in the firm."
+          },
+          "default_tax": {
+            "type": "string",
+            "description": "Number as string; blank means NULL. Non-numeric fails with 500."
+          },
+          "inventory_nature": {
+            "type": "string",
+            "description": "Blank, `Stock` or `Non-Stock` (case-insensitive). Blank is stored as `Stock`; other values are stored as sent.",
+            "enum": [
+              "",
+              "Stock",
+              "Non-Stock"
+            ]
+          },
+          "reorder_level": {
+            "type": "string",
+            "description": "Number as string; blank means 0. Non-numeric fails with 500."
+          },
+          "hsn_code": {
+            "type": "string",
+            "description": "Exact `hsn_code.name`."
+          },
+          "godown": {
+            "type": "string",
+            "description": "Existing `godown.name` in the firm, or blank (stored as godown `0`)."
+          },
+          "status": {
+            "type": "string",
+            "description": "`Active` (stored 1) or `Archive` (stored 2), case-insensitive. Anything else fails.",
+            "enum": [
+              "Active",
+              "Archive"
+            ]
+          },
+          "valuation_method": {
+            "type": "string",
+            "description": "Free text, not validated. Blank means `FIFO`."
+          },
+          "additional_valuation_method": {
+            "type": "string",
+            "description": "Free text, not validated. Blank means `Actual`."
+          },
+          "costing_method": {
+            "type": "string",
+            "description": "Free text, not validated. Blank means `Default`."
+          },
+          "user": {
+            "type": "string",
+            "description": "Existing `users.USER_NAME`; recorded as creator. Not firm-scoped."
+          }
+        },
+        "required": [
+          "firm",
+          "client_item_id",
+          "name",
+          "short_code",
+          "item_group",
+          "description",
+          "unit",
+          "min_stock_level",
+          "hsn_classification_num",
+          "item_type",
+          "default_tax",
+          "inventory_nature",
+          "reorder_level",
+          "hsn_code",
+          "godown",
+          "status",
+          "valuation_method",
+          "additional_valuation_method",
+          "costing_method",
+          "user"
+        ]
+      },
+      "InsertItemResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "enum": [
+                  "200 OK"
+                ]
+              },
+              "data": {
+                "type": "string",
+                "enum": [
+                  "Item inserted."
+                ]
+              }
+            },
+            "required": [
+              "message",
+              "data"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
+                "description": "Reason. Possible values: `Firm not found !`, `Shortcode already exist!`, `Godown does not exist!`, `Invalid Status!`, `Item group does not exist!`, `Unit does not exist!`, `Item type does not exist!`, `User does not exist!`, `HSN code does not exist!`, `Invalid inventory nature!`, `Purchase Ledger Group Or Sale Ledger Group is not found for this ledger..So you cann't add Ledger.`, `Duplicate Entry Found for name :<name>`, `ShortCode :<code> is Already Exist in Items.`, `PurchaseOrder Accounts Ledger does not Exist in System....`, `Purchase Return Accounts Ledger does not Exist in System....`, `Sale Return Accounts Ledger does not Exist in System....`, `Item Not Inserted...`, `Error while inserting master properties...`, `Internal server error <exception message>`."
+              },
+              "message": {
+                "type": "string",
+                "enum": [
+                  "400 Bad Request",
+                  "500 Server Error",
+                  "Firm not found!"
+                ]
+              }
+            },
+            "required": [
+              "error",
+              "message"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

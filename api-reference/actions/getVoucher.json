@@ -1,0 +1,249 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getVoucher",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getVoucher`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Get Voucher Details",
+        "description": "**No authentication.** The servlet branch and the handler check no token, header or session. Anyone who can reach `/APIServlet` can call it.\n\nReturns one voucher. `firm` and `user` must exist, but **the voucher is not checked to belong to `firm`**: the only check is that the voucher with `voucher_id` has type `voucher_type` (case-insensitive). Read-only.\n\nThe shape of `data` depends on `voucher_type`:\n- `Purchase_invoice`, `Purchase_invoice_without_inventory`, `Purchase_quotation`, `Purchase_order`: an object of header fields (column labels of a fixed query, all strings or null) plus `items`, a list of row objects. The header query uses inner joins on several voucher properties (currency, address, VAT sale type, pay status, final amount, and for invoices the supplier ledger); if any is missing the header keys are absent and only `items` is returned. For `Purchase_order` the header query is not grouped, so with several rows the last row's values win.\n- Any other type: `data` is a **string** containing JSON (the `VoucherPojo` from `FirmServiceImpl.getVoucherForEdit`, serialised with Gson), so clients must parse it a second time. Its fields are those of the GWT `VoucherPojo` class and are not listed here.\n\nHeader keys: invoices `voucher_book, serialnum, Date, currency (not for without-inventory), supplier, address, vat_sale_type, lr_date, godown (without-inventory only), indent_no, remarks, invoice_no, pay_status, final_amt, bill_roundup, bill_final_amt`; quotation `voucher_book, serialnum, Date, address, lr_date, indent_no, remarks, ref_no, supplier`; order `voucher_book, serialnum, Date, currency, supplier, address, vat_sale_type, lr_date, indent_no, remarks, ref_no`. `Date` and `lr_date` are `yyyy-MM-dd`.\n\nRow keys: invoices `item, rate, taxable_amt, item_discount, (quantity: without-inventory only), amount, igst, igstamt, sgst, sgstamt, cgst, cgstamt, cess, cessamt, hsn_code, total_amount, unit, (grn: invoice only), item_path, item_group, remarks, purchase_ac`; quotation `item, rate, quantity, unit, item_group, expiry_date (dd/MM/yy), remarks`; order `item, rate, quantity, item_discount, amount, igst, igstamt, sgst, sgstamt, cgst, cgstamt, cess, cessamt, hsn_code, total_amount, unit, item_group, remarks, taxable_amt, indent, quotation, expected_grn_date, shipment_date`.\n\nHandler: `APIServlet.java` → `APIGetVoucher.getVoucherData`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getVoucher"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetVoucherRequest"
+              },
+              "example": {
+                "firm": "Acme Textiles",
+                "user": "rahul",
+                "voucher_type": "Purchase_order",
+                "voucher_id": 90211
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The servlet branch never calls `response.setStatus`, so every outcome, success or failure, is HTTP 200; tell them apart by the body. Success has `message: \"success\"`; failure has `message: \"error\"` and `error`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetVoucherResponse"
+                },
+                "examples": {
+                  "purchaseOrder": {
+                    "summary": "Purchase order (object data)",
+                    "value": {
+                      "message": "success",
+                      "data": {
+                        "voucher_book": "Purchase Order",
+                        "serialnum": "PO-77",
+                        "Date": "2025-03-18",
+                        "currency": "INR",
+                        "supplier": "Shree Spinners",
+                        "address": "Plot 12, GIDC, Surat",
+                        "vat_sale_type": "GST",
+                        "lr_date": null,
+                        "indent_no": "",
+                        "remarks": "",
+                        "ref_no": "Q-88",
+                        "items": [
+                          {
+                            "item": "Cotton Yarn 40s",
+                            "rate": "228.0000",
+                            "quantity": "200.0000",
+                            "item_discount": "0.00",
+                            "amount": "45600.00",
+                            "igst": "0.00",
+                            "igstamt": "0.00",
+                            "sgst": "2.50",
+                            "sgstamt": "1140.00",
+                            "cgst": "2.50",
+                            "cgstamt": "1140.00",
+                            "cess": "0.00",
+                            "cessamt": "0.00",
+                            "hsn_code": "5205",
+                            "total_amount": "47880.00",
+                            "unit": "Kgs.",
+                            "item_group": "Yarn",
+                            "remarks": "",
+                            "taxable_amt": "45600.00",
+                            "indent": null,
+                            "quotation": "PQ-21",
+                            "expected_grn_date": null,
+                            "shipment_date": null
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "otherType": {
+                    "summary": "Any other type (data is a JSON string)",
+                    "value": {
+                      "message": "success",
+                      "data": "{\"id\":90311,\"firm_id\":3,\"type\":\"Journal\"}"
+                    }
+                  },
+                  "typeMismatch": {
+                    "summary": "voucher_type does not match the voucher",
+                    "value": {
+                      "error": "Invalid voucher_id or voucher type",
+                      "message": "error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Vouchers & Approvals"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "GetVoucherRequest": {
+        "type": "object",
+        "properties": {
+          "firm": {
+            "type": "string",
+            "description": "Firm name, exact `acc_firm.name`. Must not be blank. Concatenated into SQL."
+          },
+          "user": {
+            "type": "string",
+            "description": "`users.USER_NAME`. Must not be blank. Not firm-scoped; nothing proves the caller is this user."
+          },
+          "voucher_type": {
+            "type": "string",
+            "description": "Must equal the voucher's type (case-insensitive), e.g. `Purchase_order`, `Journal`.",
+            "examples": [
+              "Purchase_invoice",
+              "Purchase_invoice_without_inventory",
+              "Purchase_quotation",
+              "Purchase_order"
+            ]
+          },
+          "voucher_id": {
+            "type": "integer",
+            "description": "`acc_voucher_core.id`. Read with `getInt`."
+          }
+        },
+        "required": [
+          "firm",
+          "user",
+          "voucher_type",
+          "voucher_id"
+        ]
+      },
+      "GetVoucherResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "enum": [
+                  "success"
+                ]
+              },
+              "data": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "description": "Purchase invoice / invoice without inventory / quotation / order: header fields (strings or null) plus `items`.",
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "required": [
+                      "items"
+                    ],
+                    "additionalProperties": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  {
+                    "type": "string",
+                    "description": "Other voucher types: Gson JSON of `VoucherPojo`, as a string."
+                  }
+                ]
+              }
+            },
+            "required": [
+              "message",
+              "data"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
+                "description": "Error text (usually the caught exception's message). The key is omitted when that message is null (for example a NullPointerException), because org.json drops null values."
+              },
+              "message": {
+                "type": "string",
+                "description": "`error` on failure.",
+                "enum": [
+                  "error"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

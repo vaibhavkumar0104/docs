@@ -1,0 +1,385 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appLedgerViewOS",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appLedgerViewOS`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Ledger Outstanding Bills As On Date",
+        "description": "**No authentication.** The servlet branch and the handler check no token, header or session. Anyone who can reach `/APIServlet` can call it.\n\nReturns the outstanding (unsettled) entries of one ledger in one firm as on `toDate`. The firm is looked up by exact name in `acc_firm_core`.\n\nThe first element of `data` is always a synthetic **on-account row** built from the sum of the ledger's voucher rows with `ref7 = 'on_account'` dated on or before `toDate`. The remaining elements come from `ReportServiceImpl.getOSReportDetailViewUsingAsonDate` with a fixed from-date of 1970-01-01:\n\n- If the ledger belongs to a party (`customers` row for this ledger and firm): one row per sales/purchase-type bill (plus opening-balance journals of book `LedgerOpeningBook`) after deducting payments/receipts, bill finalisation and goods returns; bills whose outstanding is within +/-0.009 are dropped. Then one row per un-adjusted reference (`ref7`) of journal/payment/receipt/return vouchers.\n- Otherwise: one row per `ref7` reference of the ledger (excluding `on_account`) whose balance is non-zero.\n\nRead-only. Every value in a row is a string (or `null`).\n\nSurprises: an invalid `toDate` returns only a `message` (no `error` key), so check for the success message rather than for `error`. The handler opens a connection with auto-commit off and never closes it. `toDate` is parsed leniently (`SimpleDateFormat`), so values such as `2025-02-30` roll over instead of failing.\n\nHandler: `APIServlet.java` → `AppAPI.getLedgerViewOS`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appLedgerViewOS"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LedgerViewOSRequest"
+              },
+              "example": {
+                "firmName": "Acme Textiles",
+                "ledgerId": "1542",
+                "toDate": "2025-03-31"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The servlet branch never calls `response.setStatus`, so every outcome, success or failure, is HTTP 200; tell them apart by the body. On success `message` is `Successsfully get LedgerView details` (the typo is in the code) and `data` is the row list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LedgerViewOSResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Party ledger with one open bill",
+                    "value": {
+                      "message": "Successsfully get LedgerView details",
+                      "data": [
+                        {
+                          "date": "2025-03-31",
+                          "type": "",
+                          "firm": "",
+                          "bookcode": "",
+                          "refno": "current on account",
+                          "amount": "0.00",
+                          "famount": "0.00",
+                          "pramount": "0.00",
+                          "osamount": "2500.0",
+                          "osamount1": "-2500.0",
+                          "crdr": "DR"
+                        },
+                        {
+                          "voucherid": "88123",
+                          "date": "12-02-2025",
+                          "entrydate": "12-02-2025",
+                          "serial_num": "412",
+                          "type": "Sales",
+                          "voucher_book_id": "17",
+                          "firm_id": "3",
+                          "firmname": "Acme Textiles",
+                          "bookcode": "SL-412",
+                          "amount": "118000.00",
+                          "famount": "118000.0",
+                          "pramount": "-50000.00",
+                          "osamount": "68000.0",
+                          "days": "47",
+                          "osamount1": "68000.0",
+                          "refno": "INV-412",
+                          "remark": null,
+                          "firmshortcode": "ACME",
+                          "ref_acc": "1542",
+                          "both_as_type": "0",
+                          "paymentTerms": "30"
+                        }
+                      ]
+                    }
+                  },
+                  "invalidFirm": {
+                    "summary": "Firm name not found",
+                    "value": {
+                      "error": "Invalid firm :Acme",
+                      "message": "Invalid firm ."
+                    }
+                  },
+                  "badDate": {
+                    "summary": "toDate not parseable (no error key)",
+                    "value": {
+                      "message": "Invalid To Date, It must be in YYYY-MM-DD format : 31/03/2025"
+                    }
+                  },
+                  "missingField": {
+                    "summary": "Body field missing",
+                    "value": {
+                      "error": "JSONObject[\"toDate\"] not found.",
+                      "message": "System error occure in LedgerView "
+                    }
+                  },
+                  "badLedger": {
+                    "summary": "ledgerId not an integer",
+                    "value": {
+                      "error": "For input string: \"abc\"",
+                      "message": "System error occure in LedgerView "
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Accounts & Ledgers"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "LedgerViewOSRequest": {
+        "type": "object",
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Firm name, exact match against `acc_firm_core.name`."
+          },
+          "ledgerId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Ledger id. Read with `getString` and parsed with `Integer.parseInt`, so a JSON number or a numeric string both work."
+          },
+          "toDate": {
+            "type": "string",
+            "description": "As-on date, `yyyy-MM-dd` (parsed leniently).",
+            "examples": [
+              "2025-03-31"
+            ]
+          }
+        },
+        "required": [
+          "firmName",
+          "ledgerId",
+          "toDate"
+        ]
+      },
+      "LedgerViewOSRow": {
+        "type": "object",
+        "properties": {
+          "voucherid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Voucher id."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Voucher date, `dd-MM-yyyy`. In the first (on-account) row this is the `toDate` exactly as sent (`yyyy-MM-dd`)."
+          },
+          "entrydate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Voucher entry date, `dd-MM-yyyy`."
+          },
+          "serial_num": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Voucher serial number."
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Voucher type, e.g. `Sales`, `Bank_receipt`. Empty string in the on-account row."
+          },
+          "voucher_book_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firm_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only in the on-account row, always empty."
+          },
+          "firmname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firmshortcode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bookcode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Bill rows: `<book shortcode>-<serial>`. Reference rows: the row reference (`ref7`). Empty in the on-account row."
+          },
+          "refno": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Voucher `ref_no`; the on-account row has `current on account`."
+          },
+          "remark": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Bill amount (sum of amount x cr_dr). `0.00` in the on-account row."
+          },
+          "famount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Bill amount plus bill-finalisation amount."
+          },
+          "pramount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Paid/received (and returned) amount adjusted against the bill."
+          },
+          "osamount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Outstanding amount. Bill rows: signed. On-account row: absolute value of the on-account balance."
+          },
+          "osamount1": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Outstanding amount, signed."
+          },
+          "crdr": {
+            "type": "string",
+            "description": "Only in the on-account row: `CR` when the on-account balance is > 0, otherwise `DR`.",
+            "enum": [
+              "CR",
+              "DR"
+            ]
+          },
+          "days": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Days from the voucher date to `toDate`."
+          },
+          "ref_acc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ledger id of the row. Present only on party bill rows from the first (bill) query, not on reference rows."
+          },
+          "both_as_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`customers.both_as_type` of the party, or `0` for a non-party ledger."
+          },
+          "paymentTerms": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Due-days term from the voucher property `dueTerm_BillDateDays`, else the party's `default_receipt_due_days`, else `0`."
+          }
+        },
+        "description": "One outstanding entry. The first row of `data` is the on-account row (keys `date, type, firm, bookcode, refno, amount, famount, pramount, osamount, osamount1, crdr`); later rows have the bill/reference keys."
+      },
+      "LedgerViewOSResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "enum": [
+                  "Successsfully get LedgerView details"
+                ]
+              },
+              "data": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/LedgerViewOSRow"
+                }
+              }
+            },
+            "required": [
+              "message",
+              "data"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
+                "description": "Error text (usually the caught exception's message). The key is omitted when that message is null (for example a NullPointerException), because org.json drops null values."
+              },
+              "message": {
+                "type": "string",
+                "description": "`Invalid firm .`, `System error occure in LedgerView `, or for a bad date `Invalid To Date, It must be in YYYY-MM-DD format : <toDate>` (in that case there is no `error` key)."
+              }
+            },
+            "required": [
+              "message"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

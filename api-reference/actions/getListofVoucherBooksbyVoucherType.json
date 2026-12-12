@@ -1,0 +1,199 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getListofVoucherBooksbyVoucherType",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getListofVoucherBooksbyVoucherType`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Voucher Books By Voucher Type",
+        "description": "Returns the names of all voucher books of a firm that have a given voucher type.\n\n**No authentication.** The servlet and handler check no token, session or secret; anyone who can reach `/APIServlet` can call this action.\n\nHow it works: the firm is the `acc_firm` row whose `name` equals `firmname`. Books are `acc_voucher_book` rows of that firm with `type = vouchertype` (exact database value, for example `Delievery_Challan`; not validated against a list). No books gives `Voucher type not found.`\n\n`registeredMobileNumber` (checked first) or `userName`, if sent, must match a `users` row of the firm, otherwise an error is returned; they do not change the result. The code intends to prefix the user's default Delivery Challan book with `Default_` (from `user_action_config` `Other###Default_DC_Book_getListofVoucherBooksbyVoucherType`), but that check runs before the user is looked up, on an empty `User`, so it never applies and no name is ever prefixed.\n\nRead-only. Errors are returned as HTTP 200 with `message: \"Error\"`. The body is read as raw JSON (`readFromJsonObject`); an empty or non-JSON body returns the error envelope, for example `A JSONObject text must begin with '{' at character 0`. If closing the statement or result set in the handler's `finally` block throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.getListofVoucherBooksbyVoucherType`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getListofVoucherBooksbyVoucherType"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoucherBooksByTypeRequest"
+              },
+              "example": {
+                "firmname": "ABC Textiles",
+                "vouchertype": "Delievery_Challan"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. Either the success envelope or the error envelope; see the examples.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/VoucherBooksByTypeResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Books",
+                    "value": {
+                      "message": "Success",
+                      "data": [
+                        "DC Grey",
+                        "DC Finish"
+                      ]
+                    }
+                  },
+                  "noFirmParam": {
+                    "summary": "firmname missing",
+                    "value": {
+                      "error": "Firm not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "noFirm": {
+                    "summary": "No acc_firm with that name",
+                    "value": {
+                      "error": "Firm not found",
+                      "message": "Error"
+                    }
+                  },
+                  "noType": {
+                    "summary": "vouchertype missing, or no books of that type",
+                    "value": {
+                      "error": "Voucher type not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "badMobile": {
+                    "summary": "registeredMobileNumber not a user of the firm",
+                    "value": {
+                      "error": "9999999999 Mobile No. is not registered!",
+                      "message": "Error"
+                    }
+                  },
+                  "badUser": {
+                    "summary": "userName not a user of the firm",
+                    "value": {
+                      "error": "jdoe userName not found.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Vouchers & Approvals"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "VoucherBooksByTypeRequest": {
+        "type": "object",
+        "properties": {
+          "firmname": {
+            "type": "string",
+            "description": "Firm name (`acc_firm.name`), exact match. All lowercase key."
+          },
+          "vouchertype": {
+            "type": "string",
+            "description": "`acc_voucher_book.type` value, e.g. `Delievery_Challan` (the database spelling). All lowercase key."
+          },
+          "userName": {
+            "type": "string",
+            "description": "Optional. Must be a user of the firm if sent; ignored when `registeredMobileNumber` is sent."
+          },
+          "registeredMobileNumber": {
+            "type": "string",
+            "description": "Optional. Must be a `users.contact_no` of the firm if sent."
+          }
+        },
+        "required": [
+          "firmname",
+          "vouchertype"
+        ]
+      },
+      "VoucherBooksByTypeResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Distinct book names in query order."
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

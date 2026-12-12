@@ -1,0 +1,235 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GetRequisitionList",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `GetRequisitionList`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "List Open Requisitions",
+        "description": "Lists requisition (`Requistion`) voucher rows of one voucher book in the token's firm, newest first (by `modified_on`), excluding requisitions whose `status` property is `Closed`.\n\nReads only query parameters; POST works the same because the servlet handles GET and POST identically.\n\n**Auth:** inline JWT check (see the security scheme). No permission check. Read-only.\n\nOne element per debit row (`cr_dr = 1`) of each requisition. `quantity` is the requested quantity on the row, not the pending quantity. `Machine` is the dyeing-machine name when the work center's `master_name` is `machine`, otherwise the batch machine name.\n\nThe `ItemType` parameter is read by the handler but never used.\n\nThe optional `taskid` filter is quoted twice (see report): the handler wraps each value in `'...'` and then passes the result to `SqlSecurity.quotedInList`, which escapes those quotes, so the SQL compares against values like `'T-1'` including the quote characters. In practice a `taskid` filter matches nothing and returns `Data not Found`.\n\nHandler: `APIServlet.java` → `AppAPI.GetRequisitionList`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GetRequisitionList"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "VoucherBook",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Requisition voucher book name (`acc_voucher_book.name`)."
+          },
+          {
+            "name": "taskid",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated TaskIDs (voucher property `TaskID`). See description: as coded, this filter matches no rows."
+          },
+          {
+            "name": "ItemType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Read but ignored."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. Null columns are printed as JSON `null`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/RequisitionListResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RequisitionListError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Rows found",
+                    "value": {
+                      "message": "Successfully get Requsition List",
+                      "data": [
+                        {
+                          "Date": "10-12-2026",
+                          "RequisitionNumber": "REQ-125",
+                          "unit": "Nos",
+                          "Machine": "Jet Dyeing 3",
+                          "ItemName": "Bearing 6203",
+                          "quantity": 4,
+                          "TaskID": "T-4471"
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "summary": "No rows",
+                    "value": {
+                      "message": "Data not Found"
+                    }
+                  },
+                  "noBook": {
+                    "summary": "VoucherBook missing",
+                    "value": {
+                      "error": "VoucherBook not available",
+                      "message": "System error occur during getting Requsition List"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "No `Bearer ` token",
+                    "value": {
+                      "error": "Token not found",
+                      "message": "System error occur during getting Requsition List"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Requisition & Material Issue"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The header must start with `Bearer ` (any other form is treated as no token). Signature and `exp` are checked. Only `companyErpShortCode` is used (firm shortcode); `MobileNumber` is not read and no user lookup is done."
+      }
+    },
+    "schemas": {
+      "RequisitionRow": {
+        "type": "object",
+        "properties": {
+          "Date": {
+            "type": "string",
+            "description": "`dd-MM-yyyy`."
+          },
+          "RequisitionNumber": {
+            "type": "string",
+            "description": "`<book shortcode>-<serial>`."
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Machine": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ItemName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Row amount (requested quantity), Java float."
+          },
+          "TaskID": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "Date",
+          "RequisitionNumber",
+          "unit",
+          "Machine",
+          "ItemName",
+          "quantity",
+          "TaskID"
+        ]
+      },
+      "RequisitionListResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Successfully get Requsition List`, or `Data not Found` (no `data`)."
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequisitionRow"
+            }
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "RequisitionListError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "`System error occur during getting Requsition List`, or `Invalid firm.`."
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      }
+    }
+  }
+}

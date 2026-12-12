@@ -1,0 +1,307 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "jobworkDispatchByLimitedUser",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `jobworkDispatchByLimitedUser`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Jobwork Dispatch Report For Limited User",
+        "description": "Runs the jobwork dispatch (delivery) report for a limited customer-portal user, restricted to the user's party group, and returns totals, rows, or a link to an Excel file.\n\n**No authentication.** The caller is identified only by `mobileNo`, with no password or token: the \"limited user\" is the first `users` row with `contact_no = mobileNo` and a non-null `customer_group_id`, searched **across all firms** (not restricted to `firmId`). That user must have a `user_action_config_view` row for the report action `GREY-Disp-Delivery Detail Report(LL)` (`landing_page_actions.name`) with `variable_name = customergroup` and a value equal to the user's own customer group name; otherwise `Limited Party Group not configured`. `firmId` must exist in `acc_firm`.\n\nFilters from the user's `user_action_config_view` rows for that action are built exactly as in the inward report (code copied from it): `Party_Group`, plus `Inw_Date >= ...` from `Other###Inw_Date` and `Inw_Book in (...)` from `Other###Inw_Book`. They are applied to the dispatch report by column name.\n\nThe report is `ReportServiceImpl.flexileReport` (view `dispatchWise_FlexibleReport`, date field `Disp_Date`) for `firmId` and `fromDate`..`toDate`, asking for the columns configured for report `GREY-Disp-Delivery Detail Report(LL)` in `user_report_details_view` (status 1, event not `hidden`). Rows are reduced to those columns; every value is a string.\n\n`mode`:\n- `Summary`: `Pcs` (sum of `Disp_Pcs`), `TP` (sum of `Disp_TP`), `Mtrs` (sum of `Disp_Meter`, two decimals), all strings. Values that do not parse are skipped silently.\n- `Details`: the filtered rows.\n- `Download`: writes `<group name without spaces>_JobworkDispatchDetails.xls` into the server's `export` folder (overwriting the previous one) and returns its URL, built as in the inward action.\n\nIf the report fails, `flexileReport` returns a single `{\"Error\": ...}` row; after column filtering it becomes `{}` and the client gets `Success`.\n\nRead-only apart from the export file. Errors are returned as HTTP 200 with `message: \"Error\"`. The body is read as raw JSON (`readFromJsonObject`); an empty or non-JSON body returns the error envelope, for example `A JSONObject text must begin with '{' at character 0`. Fields read with org.json `getString` (2009 `json.jar`) accept JSON strings or numbers; a JSON `null` is read as the text `\"null\"`. If closing the statement or result set in the handler's `finally` block throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.getJobworkDispatchDetailByLimitedUser`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "jobworkDispatchByLimitedUser"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobworkDispatchByLimitedUserRequest"
+              },
+              "example": {
+                "firmId": "1",
+                "mobileNo": "9876543210",
+                "mode": "Details",
+                "fromDate": "01/11/2026",
+                "toDate": "30/11/2026"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. Either the success envelope (shape depends on `mode`) or the error envelope; see the examples.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/JobworkDispatchByLimitedUserResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "summary": {
+                    "summary": "mode = Summary",
+                    "value": {
+                      "message": "Success",
+                      "data": {
+                        "Pcs": "80",
+                        "TP": "2",
+                        "Mtrs": "8120.00"
+                      }
+                    }
+                  },
+                  "details": {
+                    "summary": "mode = Details",
+                    "value": {
+                      "message": "Success",
+                      "data": [
+                        {
+                          "Lot_No": "L-1021",
+                          "Disp_Pcs": "40",
+                          "Disp_TP": "1",
+                          "Disp_Meter": "4060.00"
+                        }
+                      ]
+                    }
+                  },
+                  "download": {
+                    "summary": "mode = Download",
+                    "value": {
+                      "message": "Success",
+                      "data": {
+                        "url": "https://your-erp-host/erp/export/ShreeGroup_JobworkDispatchDetails.xls"
+                      }
+                    }
+                  },
+                  "noFirm": {
+                    "summary": "firmId missing",
+                    "value": {
+                      "error": "Firm not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "noMobile": {
+                    "summary": "mobileNo missing",
+                    "value": {
+                      "error": "MobileNo not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "invalidFirm": {
+                    "summary": "firmId not in acc_firm",
+                    "value": {
+                      "error": "Invalid Firm",
+                      "message": "Error"
+                    }
+                  },
+                  "noUser": {
+                    "summary": "No user with that contact_no and a customer group",
+                    "value": {
+                      "error": "Limited User not found",
+                      "message": "Error"
+                    }
+                  },
+                  "notConfigured": {
+                    "summary": "customergroup not configured for the report action",
+                    "value": {
+                      "error": "Limited Party Group not configured",
+                      "message": "Error"
+                    }
+                  },
+                  "noAction": {
+                    "summary": "Report action missing from landing_page_actions",
+                    "value": {
+                      "error": "Report action not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "noData": {
+                    "summary": "Report returned no rows",
+                    "value": {
+                      "error": "Data not found",
+                      "message": "Error"
+                    }
+                  },
+                  "badMode": {
+                    "summary": "mode not Summary/Details/Download",
+                    "value": {
+                      "error": "Invalid Mode",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Jobwork"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "JobworkDispatchByLimitedUserRequest": {
+        "type": "object",
+        "properties": {
+          "firmId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Firm id (`acc_firm.id`). Validated, and used as the report's firm."
+          },
+          "mobileNo": {
+            "type": "string",
+            "description": "Limited user's `users.contact_no`. Identifies the caller (no password)."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "Summary",
+              "Details",
+              "Download"
+            ],
+            "description": "Compared case-insensitively. Any other value returns `Invalid Mode`, but only after the report has run."
+          },
+          "fromDate": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`, parsed leniently."
+          },
+          "toDate": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`, parsed leniently."
+          }
+        },
+        "required": [
+          "firmId",
+          "mobileNo",
+          "mode",
+          "fromDate",
+          "toDate"
+        ]
+      },
+      "JobworkDispatchByLimitedUserResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "oneOf": [
+              {
+                "title": "Summary",
+                "type": "object",
+                "properties": {
+                  "Pcs": {
+                    "type": "string"
+                  },
+                  "TP": {
+                    "type": "string"
+                  },
+                  "Mtrs": {
+                    "type": "string",
+                    "description": "`0.00`."
+                  }
+                },
+                "required": [
+                  "Pcs",
+                  "TP",
+                  "Mtrs"
+                ]
+              },
+              {
+                "title": "Details",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "description": "One dispatch row. Keys are the columns configured for the report (for example `Disp_Date`, `Lot_No`, `Disp_Pcs`, `Disp_TP`, `Disp_Meter`); all values are strings or null.",
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "title": "Download",
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

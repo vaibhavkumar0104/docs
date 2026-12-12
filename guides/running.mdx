@@ -1,0 +1,36 @@
+---
+title: 'Running locally'
+description: 'Start the docs site on your machine and preview changes'
+---
+
+Run these commands from the repository root, the folder that contains `docs.json`.
+
+<Tabs>
+  <Tab title="npm">
+    ```bash
+    mint dev
+    ```
+  </Tab>
+  <Tab title="corepack + pnpm">
+    ```bash
+    corepack pnpm@9 dlx mint@latest dev
+    ```
+  </Tab>
+</Tabs>
+
+When the terminal shows `preview ready`, open [http://localhost:3000](http://localhost:3000). Pages reload when you save a file.
+
+To use another port, add `--port`:
+
+```bash
+mint dev --port 3333
+```
+
+To open the site from another machine on your network, use this machine's IP address with the port, for example `http://<your-ip>:3000`.
+
+Stop the server with `Ctrl+C`.
+
+## Troubleshooting
+
+- **A page shows 404:** check that you started the server from the folder that contains `docs.json`, and that the page is listed in `docs.json` navigation.
+- **The CLI behaves oddly:** update it with `mint update`, or run the latest version with `corepack pnpm@9 dlx mint@latest dev`.

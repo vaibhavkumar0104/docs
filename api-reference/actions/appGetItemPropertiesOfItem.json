@@ -1,0 +1,196 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetItemPropertiesOfItem",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetItemPropertiesOfItem`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Item Properties of Item",
+        "description": "Returns the property drop-downs (color, grade, size, master item and so on) configured for an item, with their allowed values.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\nPOST works the same as GET (the servlet treats both the same); parameters are read with `getParameter`.\n\nCalls `FirmServiceImpl.getItemProperties(itemPOLedgerId, firmId, voucherBookId, null)`: reads the item's `master_properties` (trying Items, Lace, Weaving Design, Yarn Details, Warp Knit Fabric Design, Dyed Fabric, Coated Fabric, Jobwork Dyeing Items, Style Master, Jewellery Design in turn; `itemPOLedgerId` matches either the purchase or PO ledger id). For every property whose name contains `Master`, it lists the `static_lookup_master` values. The voucher book's `Restrict P1` property limits color values to that value group; its `firm_filter_in_item_color_property`/`firm_filter_in_item_grade_property` properties limit colors/grades to the firm. When the item's own property lists several comma-separated values, only those values are returned.\n\n`itemPOLedgerId` is parsed with `Integer.parseInt`; a non-numeric value returns `System error occure in getItemPropertiesOfItem ` with the exception message.\n\nRead-only.\n\nThe servlet branch never calls `response.setStatus`, so every outcome, including errors, is returned with HTTP 200. Tell success from failure by the presence of `error`.\n\nHandler: `APIServlet.java` → `AppAPI.getItemPropertiesOfItem`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetItemPropertiesOfItem"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "firmName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact firm name."
+          },
+          {
+            "name": "itemPOLedgerId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Item PO-ledger (or purchase-ledger) id, numeric. Missing gives error `Invalid itemPOLedgerId :<firmName>` (the message shows the firm name, not the id)."
+          },
+          {
+            "name": "voucherBookName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Voucher book name in the firm; its properties control value filtering. Missing or unknown gives `Invalid voucherBookName :<value>`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or error; both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ItemPropertiesSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ItemPropertiesError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Properties",
+                    "value": {
+                      "message": "Successfully get ItemProperties of Item",
+                      "data": {
+                        "Color": {
+                          "17": "Red",
+                          "18": "Blue",
+                          "propertyname": "p1",
+                          "description": "Color"
+                        },
+                        "Grade": {
+                          "101": "A",
+                          "102": "B",
+                          "propertyname": "p2",
+                          "description": "Grade"
+                        }
+                      }
+                    }
+                  },
+                  "none": {
+                    "summary": "No properties",
+                    "value": {
+                      "message": "ItemProperties List not found.",
+                      "error": "ItemProperties List not found."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ItemPropertiesSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successfully get ItemProperties of Item"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "description": "Key: property field name (`static_lookup_master.name`, or `Master Item Size` / `Master Item`).",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PropertyValues"
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "PropertyValues": {
+        "type": "object",
+        "description": "Value id → value text, plus two fixed keys mixed into the same object.",
+        "properties": {
+          "propertyname": {
+            "type": "string",
+            "description": "Voucher property slot: `p<order_by>` for lookup masters, `p5` for `Master Item Size`, `p4` for `Master Item`."
+          },
+          "description": {
+            "type": "string",
+            "description": "Lookup description, or the field name when it is blank."
+          }
+        },
+        "required": [
+          "propertyname",
+          "description"
+        ],
+        "additionalProperties": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "ItemPropertiesError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Invalid firm.",
+              "Invalid itemPOLedgerId.",
+              "Invalid voucherBookName.",
+              "ItemProperties List not found.",
+              "System error occure in getItemPropertiesOfItem "
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      }
+    }
+  }
+}

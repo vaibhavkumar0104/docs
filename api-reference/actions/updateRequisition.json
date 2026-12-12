@@ -1,0 +1,423 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "updateRequisition",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `updateRequisition`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Update Requisition",
+        "description": "Replaces existing Requisition vouchers, identified by voucher book and serial number. Same handler as `createRequisition`, called with the edit flag set.\n\n**Warning: the edit flag only applies in legacy mode.** If an `Authorization: Bearer <jwt>` header is sent, the token-mode branch runs exactly as in `createRequisition` and **creates a new requisition** instead of updating one (the response says `Successfully Inserted`).\n\n**Legacy mode** (no Bearer header): **no authentication**. The firm and the acting user are just names in the body. For each element of `vouchers`, finds the voucher with that book and `serial_no` in the firm (the voucher type is not checked) and rewrites it through `FirmServiceImpl.editVoucher` with the given rows, date and properties. Fails with `Error: Voucher not exist` if there is no such voucher, and `Error: This Requisition is already used.` if it has the `materialissue` property set to true. Each voucher is committed separately. A missing `for_usage_of` value is inserted into `static_lookup_master` (rolled back with the voucher if it fails).\n\n**Bug:** a locked voucher date makes the edit return `Voucher date is locked, so you can't insert a voucher with this date.`, which the handler does not recognise as an error (it only looks for `Error:`). The request is then committed with nothing changed and reported as `Serial No : <n> has been Successfully Updated.`\n\nThe response is `{\"Response\": [...]}` (not the usual message/data wrapper), with one entry per voucher processed. The connection opened by the handler is never closed.\n\nHandler: `APIServlet.java` → `APICreateRequisition.createRequisition(request, true)`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "updateRequisition"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRequisitionRequest"
+              },
+              "example": {
+                "firm": "Acme Textiles",
+                "user": "storeuser",
+                "request_date": "21/03/2025",
+                "vouchers": [
+                  {
+                    "serial_no": 318,
+                    "voucher_book": "Requisition",
+                    "for_usage_of": "Weaving",
+                    "rows": [
+                      {
+                        "item": "Shuttle Spring",
+                        "quantity": "10"
+                      },
+                      {
+                        "item": "Picker",
+                        "quantity": "6",
+                        "p1": "Leather"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "description": "Legacy-mode body. With a Bearer header the body must instead have the token-mode shape documented on `createRequisition` (`Item`, `VoucherBook`, `Quantity`, `Machinename`, `taskid`), and a new voucher is created."
+        },
+        "responses": {
+          "200": {
+            "description": "The servlet branch never calls `response.setStatus`, so every outcome, success or failure, is HTTP 200; tell them apart by the body. Look at each entry of `Response`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateRequisitionResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Voucher replaced",
+                    "value": {
+                      "Response": [
+                        {
+                          "success": "Serial No : 318 has been Successfully Updated.",
+                          "data": {
+                            "Voucher_book": "Requisition",
+                            "Serial_no": 318
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "used": {
+                    "summary": "Already issued against",
+                    "value": {
+                      "Response": [
+                        {
+                          "error": "Error: This Requisition is already used.",
+                          "voucher": {
+                            "serial_no": 318,
+                            "voucher_book": "Requisition",
+                            "for_usage_of": "Weaving",
+                            "rows": [
+                              {
+                                "item": "Shuttle Spring",
+                                "quantity": "10"
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "missingSerial": {
+                    "summary": "serial_no absent",
+                    "value": {
+                      "Response": [
+                        {
+                          "error": "JSONObject[\"serial_no\"] not found.",
+                          "voucher": {
+                            "voucher_book": "Requisition",
+                            "for_usage_of": "Weaving",
+                            "rows": [
+                              {
+                                "item": "Shuttle Spring",
+                                "quantity": "10"
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "badUser": {
+                    "summary": "Unknown user",
+                    "value": {
+                      "Response": [
+                        {
+                          "error": "Invalid user name",
+                          "data": {
+                            "firm": "Acme Textiles",
+                            "user": "nobody",
+                            "request_date": "21/03/2025",
+                            "vouchers": [
+                              {
+                                "serial_no": 318,
+                                "voucher_book": "Requisition",
+                                "for_usage_of": "Weaving",
+                                "rows": [
+                                  {
+                                    "item": "Shuttle Spring",
+                                    "quantity": "10"
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "requisitionJwt": []
+          },
+          {}
+        ],
+        "tags": [
+          "Requisition & Material Issue"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "requisitionJwt": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Optional. Sent as `Authorization: Bearer <token>` (the `Bearer ` prefix is required; without it the header is ignored). The handler checks the token itself (not `validateAndExtractTokenDetails`): HMAC signature, `exp`, and the claims `companyErpShortCode` (firm, matched on `acc_firm_core.shortcode`), `MobileNumber` (user, matched on `users.CONTACT_NO`) and `UsernamePhoneEmail` (employee, matched on `employee.email_id`). When the header is absent the request is handled in the unauthenticated legacy body mode."
+      }
+    },
+    "schemas": {
+      "UpdateRequisitionRequest": {
+        "type": "object",
+        "properties": {
+          "firm": {
+            "type": "string",
+            "description": "Firm name, exact `acc_firm.name`. Concatenated into SQL."
+          },
+          "user": {
+            "type": "string",
+            "description": "Existing `users.USER_NAME`; recorded as the voucher's user. Not firm-scoped; nothing proves the caller is this user."
+          },
+          "request_date": {
+            "type": "string",
+            "description": "Voucher date and `effectiveDate`, `dd/MM/yyyy` (lenient parse)."
+          },
+          "vouchers": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/RequisitionVoucher"
+            }
+          }
+        },
+        "required": [
+          "firm",
+          "user",
+          "request_date",
+          "vouchers"
+        ],
+        "description": "Legacy mode (no `Authorization: Bearer` header)."
+      },
+      "RequisitionVoucher": {
+        "type": "object",
+        "properties": {
+          "serial_no": {
+            "type": "integer",
+            "description": "Serial number of the existing requisition in `voucher_book` to replace. Read with `getInt` (numeric strings also work)."
+          },
+          "voucher_book": {
+            "type": "string",
+            "description": "Voucher book name (`acc_voucher_book.name`) in the firm."
+          },
+          "for_usage_of": {
+            "type": "string",
+            "description": "`For Usage Of` lookup value. If it does not exist in `static_lookup_master` for the firm it is **inserted**. If the lookup or insert fails the value 0 is used silently."
+          },
+          "cost_center": {
+            "type": "string",
+            "description": "Optional cost centre name in the firm. Blank or absent means `Not Defined`; an unknown name fails the voucher."
+          },
+          "indent_no": {
+            "type": "string",
+            "description": "Optional; empty string when absent."
+          },
+          "ref_no": {
+            "type": "string",
+            "description": "Optional; empty string when absent."
+          },
+          "remark": {
+            "type": "string",
+            "description": "Optional; empty string when absent."
+          },
+          "machine_type": {
+            "type": "string",
+            "description": "Optional free text stored as the `machine_type` voucher property (empty string when absent). Not validated."
+          },
+          "machine": {
+            "type": "string",
+            "description": "Optional free text stored as the `machine` voucher property (empty string when absent). Not validated."
+          },
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/RequisitionRow"
+            }
+          }
+        },
+        "required": [
+          "serial_no",
+          "voucher_book",
+          "for_usage_of",
+          "rows"
+        ]
+      },
+      "RequisitionRow": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "Item name (`items.name`) in the firm. The row is posted to the item's PO ledger in its base unit."
+          },
+          "quantity": {
+            "type": [
+              "string",
+              "number"
+            ],
+            "description": "Quantity; read with `getString`, parsed as a double, must be > 0."
+          },
+          "p1": {
+            "type": "string",
+            "description": "Optional item property 1: a `static_lookup_master.value` in the firm (any master type). Unknown values fail the voucher."
+          },
+          "p2": {
+            "type": "string",
+            "description": "Optional item property 2, as `p1`."
+          },
+          "p3": {
+            "type": "string",
+            "description": "Optional item property 3, as `p1`."
+          },
+          "row_remark": {
+            "type": "string",
+            "description": "Optional row remark."
+          }
+        },
+        "required": [
+          "item",
+          "quantity"
+        ]
+      },
+      "UpdateRequisitionResponse": {
+        "type": "object",
+        "properties": {
+          "Response": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/RequisitionSuccess"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why this voucher failed."
+                    },
+                    "voucher": {
+                      "type": "object",
+                      "description": "The voucher object from the request, echoed back."
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "voucher"
+                  ],
+                  "description": "Legacy mode: one voucher failed and was rolled back."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "description": "Token mode failure (rolled back)."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "data": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The whole request body echoed back, or `null` if it could not be parsed."
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "data"
+                  ],
+                  "description": "Failure before any voucher was processed (bad body, missing top-level field, unknown firm or user, bad date)."
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "Response"
+        ]
+      },
+      "RequisitionSuccess": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "string",
+            "description": "`Serial No : <n> has been Successfully Inserted.` (create) or `... Successfully Updated.` (legacy update)."
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "Voucher_book": {
+                "type": "string"
+              },
+              "Serial_no": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "Voucher_book",
+              "Serial_no"
+            ]
+          }
+        },
+        "required": [
+          "success",
+          "data"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,314 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "jobworkInwardByLimitedUser",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `jobworkInwardByLimitedUser`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Jobwork Inward Report For Limited User",
+        "description": "Runs the jobwork inward (grey inward) report for a limited customer-portal user, restricted to the user's party group, and returns totals, rows, or a link to an Excel file.\n\n**No authentication.** The caller is identified only by `mobileNo`, with no password or token: the \"limited user\" is the first `users` row with `contact_no = mobileNo` and a non-null `customer_group_id`, searched **across all firms** (not restricted to `firmId`). That user must have a `user_action_config_view` row for the report action `Grey Inward Detail Report_Master Wise` (`landing_page_actions.name`) with `variable_name = customergroup` and a value equal to the user's own customer group name; otherwise `Limited Party Group not configured`. `firmId` must exist in `acc_firm`.\n\nFilters taken from the user's `user_action_config_view` rows for that action:\n- `customergroup` -> `Party_Group` equals the user's group (always applied).\n- `Other###Inw_Date` -> `Inw_Date >= <value>` (value stored as `dd/MM/yyyy`).\n- `Other###Inw_Book` -> `Inw_Book` in the configured book names (several rows allowed).\n\nThe report is `RPCReportServiceImpl.jobworkFlexileInwardReportVR` for `firmId` and `fromDate`..`toDate` (on `lot.in_date`). Each row is reduced to the columns configured for report `Grey Inward Detail Report_Master Wise` in `user_report_details_view` (status 1, event not `hidden`), so the row keys depend on that configuration.\n\n`mode`:\n- `Summary`: totals `Pcs` (sum of `Inw_Pcs`), `Mtrs` (sum of `Inw_Meter`), `Wt` (sum of `Inw_Weight`), all as strings, metres and weight with two decimals.\n- `Details`: the filtered rows.\n- `Download`: writes an `.xls` file into the server's `export` folder and returns its URL. The file name is fixed per customer group (`<group name without spaces>_JobworkInwardDetails.xls`), so each call overwrites the previous file, and the file stays publicly downloadable at that predictable URL. The URL is the request URL (or `domain.name` from `server.properties` + request URI) with `APIServlet` removed, plus `export/<file>`.\n\nIf the report query fails, `jobworkFlexileInwardReportVR` returns a single `{\"Error\": ...}` row instead of throwing; after column filtering that row becomes `{}`, so the client gets `Success` with zero totals or a list containing an empty object.\n\nRead-only apart from the export file. Errors are returned as HTTP 200 with `message: \"Error\"`. The body is read as raw JSON (`readFromJsonObject`); an empty or non-JSON body returns the error envelope, for example `A JSONObject text must begin with '{' at character 0`. Fields read with org.json `getString` (2009 `json.jar`) accept JSON strings or numbers; a JSON `null` is read as the text `\"null\"`. If closing the statement or result set in the handler's `finally` block throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.getJobworkInwardDetailByLimitedUser`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "jobworkInwardByLimitedUser"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobworkInwardByLimitedUserRequest"
+              },
+              "example": {
+                "firmId": "1",
+                "mobileNo": "9876543210",
+                "mode": "Summary",
+                "fromDate": "01/11/2026",
+                "toDate": "30/11/2026"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. Either the success envelope (shape depends on `mode`) or the error envelope; see the examples.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/JobworkInwardByLimitedUserResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "summary": {
+                    "summary": "mode = Summary",
+                    "value": {
+                      "message": "Success",
+                      "data": {
+                        "Pcs": "120",
+                        "Mtrs": "12450.50",
+                        "Wt": "1830.25"
+                      }
+                    }
+                  },
+                  "details": {
+                    "summary": "mode = Details",
+                    "value": {
+                      "message": "Success",
+                      "data": [
+                        {
+                          "Inw_Book": "Grey Inward",
+                          "Inw_Date": "2026-11-03",
+                          "Lot_No": "L-1021",
+                          "Party": "Shree Fabrics",
+                          "Inw_Pcs": 40,
+                          "Inw_Meter": 4150.5,
+                          "Inw_Weight": 610.25
+                        }
+                      ]
+                    }
+                  },
+                  "download": {
+                    "summary": "mode = Download",
+                    "value": {
+                      "message": "Success",
+                      "data": {
+                        "url": "https://your-erp-host/erp/export/ShreeGroup_JobworkInwardDetails.xls"
+                      }
+                    }
+                  },
+                  "noFirm": {
+                    "summary": "firmId missing",
+                    "value": {
+                      "error": "Firm not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "noMobile": {
+                    "summary": "mobileNo missing",
+                    "value": {
+                      "error": "MobileNo not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "invalidFirm": {
+                    "summary": "firmId not in acc_firm",
+                    "value": {
+                      "error": "Invalid Firm",
+                      "message": "Error"
+                    }
+                  },
+                  "noUser": {
+                    "summary": "No user with that contact_no and a customer group",
+                    "value": {
+                      "error": "Limited User not found",
+                      "message": "Error"
+                    }
+                  },
+                  "notConfigured": {
+                    "summary": "customergroup not configured for the report action",
+                    "value": {
+                      "error": "Limited Party Group not configured",
+                      "message": "Error"
+                    }
+                  },
+                  "noAction": {
+                    "summary": "Report action missing from landing_page_actions",
+                    "value": {
+                      "error": "Report action not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "noData": {
+                    "summary": "Report returned no rows",
+                    "value": {
+                      "error": "Data not found",
+                      "message": "Error"
+                    }
+                  },
+                  "badMode": {
+                    "summary": "mode not Summary/Details/Download",
+                    "value": {
+                      "error": "Invalid Mode",
+                      "message": "Error"
+                    }
+                  },
+                  "badDate": {
+                    "summary": "fromDate missing or unparseable",
+                    "value": {
+                      "error": "Invalid from date",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Jobwork"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "JobworkInwardByLimitedUserRequest": {
+        "type": "object",
+        "properties": {
+          "firmId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Firm id (`acc_firm.id`). Validated, and used as the report's firm."
+          },
+          "mobileNo": {
+            "type": "string",
+            "description": "Limited user's `users.contact_no`. Identifies the caller (no password)."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "Summary",
+              "Details",
+              "Download"
+            ],
+            "description": "Compared case-insensitively. Any other value returns `Invalid Mode`, but only after the report has run."
+          },
+          "fromDate": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`, parsed leniently."
+          },
+          "toDate": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`, parsed leniently."
+          }
+        },
+        "required": [
+          "firmId",
+          "mobileNo",
+          "mode",
+          "fromDate",
+          "toDate"
+        ]
+      },
+      "JobworkInwardByLimitedUserResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "oneOf": [
+              {
+                "title": "Summary",
+                "type": "object",
+                "properties": {
+                  "Pcs": {
+                    "type": "string",
+                    "description": "Total pieces (integer as text)."
+                  },
+                  "Mtrs": {
+                    "type": "string",
+                    "description": "Total metres, `0.00`."
+                  },
+                  "Wt": {
+                    "type": "string",
+                    "description": "Total weight, `0.00`."
+                  }
+                },
+                "required": [
+                  "Pcs",
+                  "Mtrs",
+                  "Wt"
+                ]
+              },
+              {
+                "title": "Details",
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "description": "One lot. Keys are the configured report columns, a subset of: `Inw_Book`, `Inw_Date` (`yyyy-MM-dd`), `Lot_No`, `Inw_Quality`, `Party`, `Party_Gst`, `Party_Group`, `Inw_Pcs` (integer), `Inw_Meter`, `Inw_Weight`, `Rate`, `Amount` (numbers), `Unit`, `Inward_Unit`, `Weaver`, `Remark`, `LR_No`, `LR_Date`, `Challan_No`, `Challan_Date` (dates `yyyy-MM-dd`), `Costcenter`, `Firm`, `Transporter`, `Broker`, `Base_Lot`, `Chadhati`, `Ref_No`, `Ref_Party`, `Quality_Weight`, `RF_Reason`, `Gala_No`, `Gala_No_Date`, `Sikkaman`, `Party_Address`, `Created_By`, limited to the fields defined for `jobwork_flexile_inward_report_vr`.",
+                  "additionalProperties": true
+                }
+              },
+              {
+                "title": "Download",
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                },
+                "required": [
+                  "url"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

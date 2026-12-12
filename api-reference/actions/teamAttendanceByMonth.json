@@ -1,0 +1,229 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "teamAttendanceByMonth",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `teamAttendanceByMonth`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Team Attendance Summary By Month",
+        "description": "Returns, for one month, a per-employee count of attendance entries by leave type for every **Active** employee who reports to a given manager.\n\n**No authentication.** The servlet and handler check no token, session or secret; anyone who can reach `/APIServlet` can call this action. The firm and manager are taken from the request body.\n\nHow it works:\n1. `month` and `year` are parsed first (`Integer.parseInt` of the string form); a non-numeric value fails with `Invalid month` / `Invalid year`. The range is not checked: `month: 13` is accepted and simply matches no rows.\n2. `firmId` must exist in `acc_firm`.\n3. The manager is the first `employee` row of that firm whose **`machine_code`** equals `reportingToMobileNo` (not the `mobile` column). If none, `Emp_Code of Reporting To not found!`.\n4. The set of leave types is the distinct `leave_type.shortcode` values in `employee_attendance` for that month among Active employees reporting to the manager. Each shortcode becomes a column (it is concatenated into the SQL text as a column alias).\n5. One row per Active employee whose `reportingTo_id` is the manager, with `emp_code`, `name` and one integer per leave-type shortcode (0 when the employee has no entry of that type). If the manager has no Active reportees the result is `Data not found`.\n\nAttendance rows without a `leave_type_id` are not counted (inner join). Read-only.\n\nErrors are returned as HTTP 200 with `message: \"Error\"`. The body is read as raw JSON (`readFromJsonObject`); an empty or non-JSON body returns the error envelope, for example `A JSONObject text must begin with '{' at character 0`. Fields read with org.json `getString` (2009 `json.jar`) accept JSON strings or numbers; a JSON `null` is read as the text `\"null\"`. If closing the statement or result set in the handler's `finally` block throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.getTeamAttendanceByMonth`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "teamAttendanceByMonth"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamAttendanceByMonthRequest"
+              },
+              "example": {
+                "firmId": "1",
+                "reportingToMobileNo": "9876543210",
+                "month": "11",
+                "year": "2026"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. Either the success envelope or the error envelope; see the examples.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TeamAttendanceByMonthResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Team summary",
+                    "value": {
+                      "message": "Success",
+                      "data": [
+                        {
+                          "emp_code": "E001",
+                          "name": "Ramesh",
+                          "P": 22,
+                          "A": 1,
+                          "CL": 1
+                        },
+                        {
+                          "emp_code": "E014",
+                          "name": "Suresh",
+                          "P": 24,
+                          "A": 0,
+                          "CL": 0
+                        }
+                      ]
+                    }
+                  },
+                  "invalidMonth": {
+                    "summary": "month missing or not numeric",
+                    "value": {
+                      "error": "Invalid month",
+                      "message": "Error"
+                    }
+                  },
+                  "noManager": {
+                    "summary": "No employee with that machine_code",
+                    "value": {
+                      "error": "Emp_Code of Reporting To not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "noData": {
+                    "summary": "Manager has no Active reportees",
+                    "value": {
+                      "error": "Data not found",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "HR - Attendance"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "TeamAttendanceByMonthRequest": {
+        "type": "object",
+        "properties": {
+          "firmId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Firm id (`acc_firm.id`)."
+          },
+          "reportingToMobileNo": {
+            "type": "string",
+            "description": "Manager's `employee.machine_code` in that firm (named mobile number, but compared with `machine_code`)."
+          },
+          "month": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Month number. Parsed with `Integer.parseInt`; range not validated."
+          },
+          "year": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Four-digit year. Parsed with `Integer.parseInt`."
+          }
+        },
+        "required": [
+          "firmId",
+          "reportingToMobileNo",
+          "month",
+          "year"
+        ]
+      },
+      "TeamAttendanceByMonthResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "One reportee. Besides `emp_code` and `name`, holds one integer key per leave-type shortcode found for the team in that month (the key set varies by data).",
+              "properties": {
+                "emp_code": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "`employee.name` only (no second name)."
+                }
+              },
+              "additionalProperties": {
+                "type": "integer",
+                "description": "Count of `employee_attendance` rows of this leave type in the month."
+              }
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

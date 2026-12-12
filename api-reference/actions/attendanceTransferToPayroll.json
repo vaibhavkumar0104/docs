@@ -1,0 +1,160 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "attendanceTransferToPayroll",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `attendanceTransferToPayroll`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Transfer Attendance to Payroll",
+        "description": "Transfers one month of punch-based attendance of the firm in the token into payroll attendance (`employee_attendance`), replacing what an earlier transfer created.\n\n**Auth:** ERP JWT (`Authorization` header). No permission string is checked.\n\n**Always 200:** the servlet does not set a status for this action.\n\n`month` and `year` are required and parsed as integers; they are not range-checked.\n\n**Steps:**\n1. If `attendance_type_view` has no rows for the firm, month and year, returns `Data not found.`.\n2. `EmployeeServiceImpl.transfer_to_policy` (own connection and transaction, rolled back on error) fails with `Salary has been generated. You can't transfer to Payroll System!` if any salary voucher exists for the firm in that month.\n3. It then deletes, for that firm and month: `c_off` rows, `employee_late_mark` rows, leave voucher rows in books `Compansatory_Leave`, `Compansatory_Leave<year><month>`, `El<year><month>`, `El<year>`, `CSL<year><month>`, `SL<year><month>` (and the voucher headers of the `Compansatory_Leave` and `El` books), `employee_attendance_monthly` rows, and `employee_attendance` rows with `from_punch = 1`; it clears `leave_approval_details.employee_attendance_id` for leave in that month. Book names use the month without zero padding (e.g. `El20264`).\n4. It rebuilds `employee_attendance` (`from_punch = 1`) and late marks from the punch data, and computes leave when the setting `Compute Leave On Attendance Transfer` is `true`.\n\nThe handler's own transaction does no work. If the rollback after an error itself throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.attendanceTransferToPayroll` → `EmployeeServiceImpl.transfer_to_policy`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "attendanceTransferToPayroll"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttendanceTransferRequest"
+              },
+              "example": {
+                "month": 10,
+                "year": 2026
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HTTP 200 for both outcomes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttendanceTransferResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Transferred",
+                    "value": {
+                      "message": "Data Transfer Successfully."
+                    }
+                  },
+                  "noData": {
+                    "summary": "No attendance data for the month (no Error: prefix)",
+                    "value": {
+                      "error": "Data not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "salaryGenerated": {
+                    "summary": "Salary already computed",
+                    "value": {
+                      "error": "Error: Salary has been generated. You can't transfer to Payroll System!",
+                      "message": "Error"
+                    }
+                  },
+                  "badMonth": {
+                    "summary": "month is not an integer",
+                    "value": {
+                      "error": "Error: For input string: \"Oct\"",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "HR - Leave & Payroll"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it. The `Bearer ` prefix is optional: the server strips it if present."
+      }
+    },
+    "schemas": {
+      "AttendanceTransferRequest": {
+        "type": "object",
+        "required": [
+          "month",
+          "year"
+        ],
+        "properties": {
+          "month": {
+            "type": "integer",
+            "description": "Month number. Read as text and parsed with `Integer.parseInt`, so a JSON integer or an integer string works; `10.0` or `Oct` fails. Not range-checked."
+          },
+          "year": {
+            "type": "integer",
+            "description": "Four-digit year. Same parsing as `month`."
+          }
+        }
+      },
+      "AttendanceTransferResponse": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Data Transfer Successfully.` on success, `Error` on failure."
+          },
+          "error": {
+            "type": "string",
+            "description": "Present only on failure."
+          }
+        }
+      }
+    }
+  }
+}

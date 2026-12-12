@@ -1,0 +1,381 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appSavePurchaseInvoiceWithoutInventory",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appSavePurchaseInvoiceWithoutInventory`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create Purchase Invoice Without Inventory",
+        "description": "Creates one `Purchase_invoice_without_inventory` voucher in the token's firm from the posted header and item rows.\n\n**Auth:** inline JWT check: the `Authorization` header must start with `Bearer `; signature and expiry are validated; `companyErpShortCode` gives the firm and `MobileNumber` must match a user (`users.CONTACT_NO`) of that firm. Errors from this check are prefixed twice, e.g. `Error: Error : Token is expired ! `. No permission check.\n\n**Transaction:** the voucher is written by `FirmServiceImpl.insertVoucher`, which opens its own connection and commits or rolls back itself. After a successful insert the handler adds a `Voucher created ` comment through `insertVoucher_commnets` on the handler's own connection, which has auto-commit off and is never committed; whether that comment persists depends on what the connection pool does on close (not verifiable from the code).\n\n**Errors** are returned with HTTP 200 and `message: Error` (one address error uses the error text as `message` too). The success response has no `data`.\n\n**Validation done:** voucher book id exists (any firm: the lookup is by id only); cost center id exists (by id only); `customerLedgerId` matches a customer's `po_ledger_id` or `ledger_id` (no firm filter); `addressId` exists in `customer_to_multiple_address` (not checked to belong to the customer); `payStatus` is `Ok to Pay` or `Hold` and `disputed` is `Yes` or `No` (both case-insensitive); `vatSaleId` is a `vat_sale_type` of the firm; `categoryGodownId` is a firm `Category_Godown` static lookup id; `godownId` is a godown of the firm; each `itemId` is an item `purchase_ledger_id` of the firm and each `unitId` a `units.id`; quantity and rate are > 0.\n\n**Duplicates:** if the same `refNo` already exists for this party and voucher type, the request fails with `Duplicate invoice number in voucher book <book> with serial number <n>`, unless the `BLOCK_WARN_DUPLICATE_PARTY_INVOICE_NO` setting is `Warn` and `duplicateInvoiceNumberInVoucherBook` is `\"true\"`. A repeated `itemId` within one request is silently skipped when the voucher book's `Allow Same Item In Voucher Only` default is set and not `true`.\n\n**Stored as sent, not recomputed:** `subtotalAmount`, `roundUp`, `totalAmount`, all GST/cess rates and amounts and `taxableValueField` are stored from the request without checking them against each other.\n\n**Discount handling (as coded):** the discount amount is always recomputed as `itemDiscount × amount / 100` when `itemDiscount` is non-zero, and the row amount is then replaced by `taxableValueField`. `itemDiscountAmt` is never used as an amount: when it is non-zero, the code overwrites it with `itemDiscount`. If `itemDiscountAmt` is non-zero and `itemDiscount` is zero, the stored discount amount is null and `amount` is kept.\n\nHandler: `APIServlet.java` → `AppAPI.savePurchaseInvoiceWithoutInventory`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appSavePurchaseInvoiceWithoutInventory"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PIRequest"
+              },
+              "example": {
+                "voucherBookId": "41",
+                "godownId": 3,
+                "customerLedgerId": "1874",
+                "costCenterId": 1,
+                "vatSaleId": 2,
+                "date": "12/12/2026",
+                "payStatus": "Ok to Pay",
+                "addressId": "566",
+                "disputed": "No",
+                "categoryGodownId": "910",
+                "subtotalAmount": 1180.0,
+                "roundUp": 0.0,
+                "totalAmount": 1180.0,
+                "refNo": "INV-2291",
+                "itemDetails": [
+                  {
+                    "itemId": "5521",
+                    "quantity": "10",
+                    "rate": "100",
+                    "amount": "1000",
+                    "unitId": "4",
+                    "sgstRate": "9",
+                    "cgstRate": "9",
+                    "igstRate": "0",
+                    "itemDiscount": "0",
+                    "itemDiscountAmt": "0",
+                    "sgstAmt": "90",
+                    "cgstAmt": "90",
+                    "igstAmt": "0",
+                    "cessRate": "0",
+                    "cessAmt": "0",
+                    "taxableValueField": "1000",
+                    "remark": "",
+                    "rowRemark": ""
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SaveSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SaveError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Voucher inserted",
+                    "value": {
+                      "message": "Serial No :118 has been Successfully Inserted."
+                    }
+                  },
+                  "duplicate": {
+                    "summary": "Duplicate supplier invoice",
+                    "value": {
+                      "error": "Duplicate invoice number in voucher book PIW with serial number 97",
+                      "message": "Error"
+                    }
+                  },
+                  "missingField": {
+                    "summary": "Required key missing",
+                    "value": {
+                      "error": "Error: JSONObject[\"refNo\"] not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "expired": {
+                    "summary": "Token expired",
+                    "value": {
+                      "error": "Error: Error : Token is expired ! ",
+                      "message": "Error"
+                    }
+                  },
+                  "payStatus": {
+                    "summary": "Bad payStatus",
+                    "value": {
+                      "error": "Pay Staus is Empty or Pay Status can be on only Ok to Pay or Hold  ",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Purchase"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The header must start with `Bearer `; otherwise the token is treated as null and validation fails. Signature and `exp` are checked. The token must carry `companyErpShortCode` (firm shortcode) and `MobileNumber`; the user is looked up by `users.CONTACT_NO` within the firm."
+      }
+    },
+    "schemas": {
+      "SaveSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Serial No :<serial> has been Successfully Inserted.`"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "SaveError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "Usually `Error`; see examples."
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "PIRequest": {
+        "type": "object",
+        "properties": {
+          "voucherBookId": {
+            "type": "string",
+            "description": "`acc_voucher_book.id` (integer as string)."
+          },
+          "godownId": {
+            "type": "integer",
+            "description": "Godown id in the firm. Read with `getInt` (a numeric string also works)."
+          },
+          "customerLedgerId": {
+            "type": "string",
+            "description": "Supplier's `po_ledger_id` or `ledger_id` (integer as string)."
+          },
+          "costCenterId": {
+            "type": "integer"
+          },
+          "vatSaleId": {
+            "type": "integer",
+            "description": "`vat_sale_type.id` of the firm."
+          },
+          "date": {
+            "type": "string",
+            "description": "Voucher date, `dd/MM/yyyy` (lenient parsing)."
+          },
+          "payStatus": {
+            "type": "string",
+            "enum": [
+              "Ok to Pay",
+              "Hold"
+            ],
+            "description": "Case-insensitive. Optional in the parser but rejected when missing."
+          },
+          "addressId": {
+            "type": "string",
+            "description": "`customer_to_multiple_address.customer_address_id`. Rejected when missing."
+          },
+          "disputed": {
+            "type": "string",
+            "enum": [
+              "Yes",
+              "No"
+            ],
+            "description": "Case-insensitive. Rejected when missing."
+          },
+          "categoryGodownId": {
+            "type": "string",
+            "description": "Firm `Category_Godown` static lookup id. Rejected when missing."
+          },
+          "subtotalAmount": {
+            "type": "number",
+            "description": "Stored as `famount`."
+          },
+          "roundUp": {
+            "type": "number",
+            "description": "Stored as `bill_roundup`."
+          },
+          "totalAmount": {
+            "type": "number",
+            "description": "Stored as `bill_ftotalamount`."
+          },
+          "refNo": {
+            "type": "string",
+            "description": "Supplier invoice number (voucher `ref_no`)."
+          },
+          "duplicateInvoiceNumberInVoucherBook": {
+            "type": "string",
+            "description": "`\"true\"` allows a duplicate `refNo` when the duplicate setting is `Warn`."
+          },
+          "itemDetails": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/PIItem"
+            }
+          }
+        },
+        "required": [
+          "voucherBookId",
+          "godownId",
+          "customerLedgerId",
+          "costCenterId",
+          "vatSaleId",
+          "date",
+          "payStatus",
+          "addressId",
+          "disputed",
+          "categoryGodownId",
+          "subtotalAmount",
+          "roundUp",
+          "totalAmount",
+          "refNo",
+          "itemDetails"
+        ]
+      },
+      "PIItem": {
+        "type": "object",
+        "description": "Every key below is read with `getString` and is therefore required; JSON numbers are accepted and converted with `toString()`.",
+        "properties": {
+          "itemId": {
+            "type": "string",
+            "description": "Item `purchase_ledger_id` in the firm."
+          },
+          "quantity": {
+            "type": "string",
+            "description": "> 0."
+          },
+          "rate": {
+            "type": "string",
+            "description": "> 0."
+          },
+          "amount": {
+            "type": "string",
+            "description": "Row amount before discount. Replaced by `taxableValueField` when a discount applies."
+          },
+          "unitId": {
+            "type": "string",
+            "description": "`units.id`."
+          },
+          "sgstRate": {
+            "type": "string"
+          },
+          "cgstRate": {
+            "type": "string"
+          },
+          "igstRate": {
+            "type": "string"
+          },
+          "itemDiscount": {
+            "type": "string",
+            "description": "Discount percent."
+          },
+          "itemDiscountAmt": {
+            "type": "string",
+            "description": "Read, but only used to choose a branch (see description)."
+          },
+          "sgstAmt": {
+            "type": "string"
+          },
+          "cgstAmt": {
+            "type": "string"
+          },
+          "igstAmt": {
+            "type": "string"
+          },
+          "cessRate": {
+            "type": "string"
+          },
+          "cessAmt": {
+            "type": "string"
+          },
+          "taxableValueField": {
+            "type": "string",
+            "description": "Taxable value; becomes the row amount when a discount applies."
+          },
+          "remark": {
+            "type": "string"
+          },
+          "rowRemark": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "itemId",
+          "quantity",
+          "rate",
+          "amount",
+          "unitId",
+          "sgstRate",
+          "cgstRate",
+          "igstRate",
+          "itemDiscount",
+          "itemDiscountAmt",
+          "sgstAmt",
+          "cgstAmt",
+          "igstAmt",
+          "cessRate",
+          "cessAmt",
+          "taxableValueField",
+          "remark",
+          "rowRemark"
+        ]
+      }
+    }
+  }
+}

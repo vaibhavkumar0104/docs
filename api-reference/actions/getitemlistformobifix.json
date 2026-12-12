@@ -1,0 +1,176 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getitemlistformobifix",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getitemlistformobifix`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "List Item Names by Item Type",
+        "description": "Returns the names of active items (`items.status = 1`, `created_from = 0`) of the token's firm whose item type is in `ItemType`.\n\nReads only query parameters; POST works the same because the servlet handles GET and POST identically.\n\n**Auth:** inline JWT check (see the security scheme). No permission check. Read-only.\n\n`ItemType` values are escaped with `SqlSecurity.escapeLiteral` before being placed in the SQL `IN` list.\n\nWhen no item matches, the handler throws `Data not found`, so an empty result is reported as an error object, not as an empty list.\n\nHandler: `APIServlet.java` → `AppAPI.getitemlistformobifix`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getitemlistformobifix"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "ItemType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated item type names (`item_type.name`), e.g. `Spares,Consumables`. Each value is trimmed. If absent, the response is `{\"message\":\"Item Type not present\"}` with no `data`."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200; success and failure are distinguished by the body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ItemListResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ItemListError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Items found",
+                    "value": {
+                      "message": "Successfully get Items List",
+                      "data": [
+                        "Bearing 6203",
+                        "V-Belt B-42",
+                        "Grease 1kg"
+                      ]
+                    }
+                  },
+                  "noItemType": {
+                    "summary": "ItemType parameter absent",
+                    "value": {
+                      "message": "Item Type not present"
+                    }
+                  },
+                  "noData": {
+                    "summary": "No matching item",
+                    "value": {
+                      "error": "Data not found",
+                      "message": "System error occur during get Items List"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "No `Bearer ` token",
+                    "value": {
+                      "error": "Token not found",
+                      "message": "System error occur during get Items List"
+                    }
+                  },
+                  "expired": {
+                    "summary": "Token expired",
+                    "value": {
+                      "error": "Error : Token is expired ! ",
+                      "message": "System error occur during get Items List"
+                    }
+                  },
+                  "invalidFirm": {
+                    "summary": "Shortcode not found",
+                    "value": {
+                      "error": "Invalid firm :ACME",
+                      "message": "Invalid firm."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The header must start with `Bearer ` (any other form is treated as no token). Signature and `exp` are checked. Only `companyErpShortCode` is used (firm shortcode); `MobileNumber` is not read and no user lookup is done."
+      }
+    },
+    "schemas": {
+      "ItemListResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Successfully get Items List`, or `Item Type not present` (no `data`) when `ItemType` is absent."
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Item names."
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ItemListError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "`System error occur during get Items List`, or `Invalid firm.` when the token's shortcode matches no firm."
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      }
+    }
+  }
+}

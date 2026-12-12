@@ -1,0 +1,136 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetCategoryGodownList",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetCategoryGodownList`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Category Godown List",
+        "description": "Returns every row of `category_godown` as a map of id to name. Takes no parameters and is not filtered by firm.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it.\n\nPOST works the same as GET (the servlet treats both the same).\n\nRead-only.\n\nThe servlet branch never calls `response.setStatus`, so every outcome, including errors, is returned with HTTP 200. Tell success from failure by the presence of `error`.\n\nHandler: `APIServlet.java` → `AppAPI.getCategoryGodownList`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetCategoryGodownList"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or error; both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CategoryGodownSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CategoryGodownError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "List",
+                    "value": {
+                      "message": "Successfully get Godown List",
+                      "data": {
+                        "1": "Greige",
+                        "2": "Finished",
+                        "3": "Jobwork"
+                      }
+                    }
+                  },
+                  "empty": {
+                    "summary": "Table empty",
+                    "value": {
+                      "message": "CategoryGodown not found !",
+                      "error": "CategoryGodown not found !"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CategoryGodownSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successfully get Godown List"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "description": "Key: `category_godown_id`. Value: `category_godown_name`.",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "CategoryGodownError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "CategoryGodown not found !",
+              "System error occure during get CategoryGodown List"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,360 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "createFirm",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `createFirm`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create Firm",
+        "description": "Creates a new firm the same way as the Create New Firm screen, sets up its `system` admin user, and seeds default data for the chosen business-flow templates.\n\n**Auth:** admin API key (`Authorization: Bearer <admin.api.secret>`), compared in constant time. No ERP login or JWT is used, and no firm needs to exist. Wrong or missing key: 401.\n\n**Validation** (400): body must be a JSON object; `firm.name`, `firm.shortcode`, `firm.gst_shortcode` (at most 4 characters) and all five `admin` fields are required (blank counts as missing); `admin.userName` must be exactly `system`; `templates` must be a non-empty array whose values are `Accounting` or `Saree Trading` (case-insensitive).\n\n**Steps:**\n1. Inserts the firm (`MasterServiceImpl.insertLandingPageActionsForFirm`, created by user ID 1, status active) in its own transaction. This also auto-creates the firm's `system` user. A failure here, for example a duplicate name, shortcode or GST shortcode, returns 500 with `Error:<database message>`; that step rolls back its own transaction and no teardown is run.\n2. Looks the new firm up by (trimmed) name, then sets the `system` user's first name, last name, hashed password, email and `status = 1`.\n3. Seeds default data (`NewFirmDefaultDataSeeder.seed`) for the templates. Problems the seeder can tolerate are returned as `warnings` instead of failing.\n\nSteps 2–3 run in one transaction. If either fails, it is rolled back **and the firm from step 1 is deleted** (`FirmTeardown.tableWiseNuke`); the 500 error text ends with ` (partial firm removed)`, ` (nothing to clean up)`, or a warning that cleanup failed and the firm must be deleted by hand.\n\nFirm field values are stored as sent (not trimmed). `Financialyearstarts` is stored as given; when omitted or shorter than 2 characters it defaults to `2011-04-01`.\n\n**Empty 200:** if a `firm` field listed in the schema is sent as a JSON object or as an array that does not have exactly one element, converting it to text throws outside the handler's error handling; the servlet swallows the exception and the client gets HTTP 200 with an empty body (no firm is created).\n\nDo not log this request: it carries the admin password.\n\nHandler: `APIServlet.java` → `AppAPI.createFirm`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createFirm"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFirmRequest"
+              },
+              "example": {
+                "firm": {
+                  "name": "Shree Textiles",
+                  "shortcode": "SHT",
+                  "gst_shortcode": "SHT",
+                  "gst_no": "24ABCDE1234F1Z5",
+                  "email": "accounts@shreetextiles.example",
+                  "address": "Ring Road, Surat",
+                  "mailing_name": "Shree Textiles",
+                  "mobile_no": "9876543210",
+                  "Financialyearstarts": "2026-04-01"
+                },
+                "admin": {
+                  "firstName": "Amit",
+                  "lastName": "Shah",
+                  "userName": "system",
+                  "email": "amit@shreetextiles.example",
+                  "password": "S3cure!Passw0rd"
+                },
+                "templates": [
+                  "Accounting"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Firm created. `data.warnings` lists non-fatal seeding problems (empty when none). Also returned, with an **empty body**, in the case described under *Empty 200*.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateFirmSuccessResponse"
+                },
+                "example": {
+                  "message": "Success",
+                  "data": {
+                    "firmId": 87,
+                    "warnings": []
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Body is not a JSON object, or validation failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateFirmErrorResponse"
+                },
+                "examples": {
+                  "invalidJson": {
+                    "summary": "Body not a JSON object",
+                    "value": {
+                      "error": "invalid JSON",
+                      "message": "Error"
+                    }
+                  },
+                  "missingName": {
+                    "summary": "firm.name or admin missing",
+                    "value": {
+                      "error": "firm.name and admin are required",
+                      "message": "Error"
+                    }
+                  },
+                  "gstShortcode": {
+                    "summary": "gst_shortcode too long",
+                    "value": {
+                      "error": "firm.gst_shortcode can be at most 4 characters",
+                      "message": "Error"
+                    }
+                  },
+                  "userName": {
+                    "summary": "admin.userName not system",
+                    "value": {
+                      "error": "admin.userName must be \"system\"",
+                      "message": "Error"
+                    }
+                  },
+                  "template": {
+                    "summary": "Unknown template",
+                    "value": {
+                      "error": "Unknown Business Flow \"Retail\". Allowed: [Accounting, Saree Trading]",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong admin API key, or the key is not configured on the server.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateFirmErrorResponse"
+                },
+                "example": {
+                  "error": "unauthorized: valid API key required",
+                  "message": "Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Firm creation failed. Step 1 failures start with `Error:`; step 2–3 failures start with `firm setup failed and was rolled back: ` and end with the cleanup note.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateFirmErrorResponse"
+                },
+                "examples": {
+                  "duplicate": {
+                    "summary": "Firm name already exists (step 1)",
+                    "value": {
+                      "error": "Error:Duplicate entry 'Shree Textiles' for key 'unq_name'",
+                      "message": "Error"
+                    }
+                  },
+                  "setupFailed": {
+                    "summary": "Failure after the firm row was created",
+                    "value": {
+                      "error": "firm setup failed and was rolled back: system user 'system' not found for new firm 87 (expected to be auto-created during firm creation) (partial firm removed)",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "adminSecret": []
+          }
+        ],
+        "tags": [
+          "Firm & Session"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "adminSecret": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Shared admin API key: the value of `admin.api.secret` in `server.properties`. The header must start with exactly `Bearer ` (case-sensitive). If the property is missing, empty or still `CHANGE_ME_LONG_RANDOM_SECRET`, every request is rejected."
+      }
+    },
+    "schemas": {
+      "CreateFirmRequest": {
+        "type": "object",
+        "required": [
+          "firm",
+          "admin",
+          "templates"
+        ],
+        "properties": {
+          "firm": {
+            "type": "object",
+            "required": [
+              "name",
+              "shortcode",
+              "gst_shortcode"
+            ],
+            "description": "Only the keys below are read; any other key is ignored. JSON null values are skipped.",
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "Firm name. Must be unique."
+              },
+              "shortcode": {
+                "type": "string",
+                "description": "Firm shortcode. Must be unique."
+              },
+              "gst_shortcode": {
+                "type": "string",
+                "maxLength": 4,
+                "description": "GST shortcode, at most 4 characters after trimming. Must be unique."
+              },
+              "gst_no": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "address": {
+                "type": "string"
+              },
+              "mailing_name": {
+                "type": "string"
+              },
+              "telephone_no": {
+                "type": "string"
+              },
+              "mobile_no": {
+                "type": "string"
+              },
+              "Financialyearstarts": {
+                "type": "string",
+                "description": "Financial year start, stored as given in `acc_firm_core.Financialyearstarts`. Defaults to `2011-04-01` when omitted or shorter than 2 characters.",
+                "examples": [
+                  "2026-04-01"
+                ]
+              }
+            }
+          },
+          "admin": {
+            "type": "object",
+            "required": [
+              "firstName",
+              "lastName",
+              "userName",
+              "email",
+              "password"
+            ],
+            "properties": {
+              "firstName": {
+                "type": "string"
+              },
+              "lastName": {
+                "type": "string"
+              },
+              "userName": {
+                "type": "string",
+                "enum": [
+                  "system"
+                ],
+                "description": "Must be exactly `system` (case-sensitive): the user auto-created with the firm."
+              },
+              "email": {
+                "type": "string"
+              },
+              "password": {
+                "type": "string",
+                "format": "password",
+                "description": "Stored hashed (`PasswordUtil.hash`)."
+              }
+            }
+          },
+          "templates": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "Accounting",
+                "Saree Trading"
+              ]
+            },
+            "description": "Business flows to seed default data for. Matched case-insensitively."
+          }
+        }
+      },
+      "CreateFirmSuccessResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "firmId",
+              "warnings"
+            ],
+            "properties": {
+              "firmId": {
+                "type": "integer",
+                "description": "ID of the new firm (`acc_firm_core.id`)."
+              },
+              "warnings": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Non-fatal seeding problems."
+              }
+            }
+          }
+        }
+      },
+      "CreateFirmErrorResponse": {
+        "type": "object",
+        "required": [
+          "error",
+          "message"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

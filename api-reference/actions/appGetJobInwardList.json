@@ -1,0 +1,165 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetJobInwardList",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetJobInwardList`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Pending Job Inward List",
+        "description": "Lists the firm's pending job-inward vouchers (`Goods_Receipt_Note`) for a customer and category godown: vouchers whose `category_godownid` property equals `categoryGodownId`, that have a row for the customer's ledger, and that have no `job_inward_status` property.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\nPOST works the same as GET (the servlet treats both the same); parameters are read with `getParameter`.\n\nChecks run in the order firm, customer, category godown. `poLedgerId` and `categoryGodownId` are parsed with `Integer.parseInt`; non-numeric values return `System error occure in getJobInwardList ` with the `NumberFormatException` message. A SQL error in the voucher query is swallowed and reported as `JobInward not found for this Customer.`.\n\nRead-only.\n\nThe servlet branch never calls `response.setStatus`, so every outcome, including errors, is returned with HTTP 200. Tell success from failure by the presence of `error`.\n\nHandler: `APIServlet.java` → `AppAPI.getJobInwardList`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetJobInwardList"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "firmName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact firm name."
+          },
+          {
+            "name": "poLedgerId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Customer PO-ledger id (numeric). Missing or unknown gives `Invalid Customer :<value>`."
+          },
+          {
+            "name": "categoryGodownId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Category godown id (numeric). Missing gives `Invalid CategoryGodown :null`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or error; both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/JobInwardSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/JobInwardError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Pending GRNs",
+                    "value": {
+                      "message": "Successfully get JobInward List",
+                      "data": {
+                        "91002": "JI-45",
+                        "91010": "JI-46"
+                      }
+                    }
+                  },
+                  "none": {
+                    "summary": "None pending",
+                    "value": {
+                      "message": "JobInward not found for this Customer.",
+                      "error": "JobInward not found for this Customer."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Jobwork"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "JobInwardSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successfully get JobInward List"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "description": "Key: GRN voucher id (use as `grn_id`). Value: `<book shortcode>-<serial no>` (use as `grn_no`).",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "JobInwardError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Invalid firm.",
+              "Invalid Customer.",
+              "Invalid CategoryGodown.",
+              "JobInward not found for this Customer.",
+              "System error occure in getJobInwardList "
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      }
+    }
+  }
+}

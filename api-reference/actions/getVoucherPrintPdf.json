@@ -1,0 +1,144 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getVoucherPrintPdf",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getVoucherPrintPdf`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Download Voucher Print as PDF",
+        "description": "Renders the print of one voucher of the token's firm and returns it as a PDF attachment (single copy: `isEmailCopy` = `Yes`, so no Original/Duplicate/Triplicate pages).\n\nAuth: `Authorization` JWT, validated by `AppAPI.validateAndExtractTokenDetails`. No permission string is checked. The request body is parsed *before* the token is checked, so a malformed body is reported even when the token is missing.\n\nThis action is dispatched before the servlet's own `try` block and before it sets a content type; the handler catches every exception itself and writes a JSON error body with `Content-Type: application/json`. The HTTP status is always 200, for success and for errors. Clients must check the `Content-Type` of the response.\n\nFirm scoping: `FirmServiceImpl.getVoucherArray` calls `ReportSecurity.assertFirmOwns` for the voucher, but it catches and swallows the resulting `Access denied` exception. With no voucher left to print, `getVoucherArray` returns the string `0`, which passes the handler's empty-result check. Reading the code, a voucher id that does not exist or belongs to another firm therefore produces a 200 PDF whose content is the print shell around the text `0`, not an error. This was traced in code, not run.\n\nRead-only: no DB writes. A temporary PDF file is created on the server and deleted after sending.\n\nHandler: `APIServlet.java` → `AppAPI.downloadVoucherPrintPdf`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getVoucherPrintPdf"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoucherPdfRequest"
+              },
+              "example": {
+                "voucher_id": 1024
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Either the PDF (`application/pdf`, header `Content-Disposition: attachment; filename=\"voucher_<voucher_id>_<epochMillis>.pdf\"`), or, on any error, a JSON error object with `Content-Type: application/json`. Both use status 200.",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherPdfError"
+                },
+                "examples": {
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  },
+                  "noVoucherId": {
+                    "summary": "voucher_id missing, zero or not numeric",
+                    "value": {
+                      "error": "voucher_id is mandatory.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Vouchers & Approvals"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it."
+      }
+    },
+    "schemas": {
+      "VoucherPdfRequest": {
+        "type": "object",
+        "required": [
+          "voucher_id"
+        ],
+        "properties": {
+          "voucher_id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "ID of the voucher (`acc_voucher_core.id`). Read with `optInt`, so a numeric string such as \"1024\" is also accepted; missing, non-numeric or <= 0 gives `voucher_id is mandatory.`"
+          }
+        }
+      },
+      "VoucherPdfError": {
+        "type": "object",
+        "required": [
+          "error",
+          "message"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Exception message. Token errors already start with `Error: `; other messages are unprefixed."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

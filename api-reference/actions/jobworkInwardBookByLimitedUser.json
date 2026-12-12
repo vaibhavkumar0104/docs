@@ -1,0 +1,204 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "jobworkInwardBookByLimitedUser",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `jobworkInwardBookByLimitedUser`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Inward Books For Limited User",
+        "description": "Returns the voucher books a limited customer-portal user is configured to see for the `Lot Status Report`, as a map of voucher book id to name. Used to fill the inward-book picker before calling `jobworkLotStatusByLimitedUser`.\n\n**No authentication.** The caller is identified only by `mobileNo`, with no password or token: the \"limited user\" is the first `users` row with `contact_no = mobileNo` and a non-null `customer_group_id`, searched **across all firms** (not restricted to `firmId`). That user must have a `user_action_config_view` row for the report action `Lot Status Report` (`landing_page_actions.name`) with `variable_name = customergroup` and a value equal to the user's own customer group name; otherwise `Limited Party Group not configured`. `firmId` must exist in `acc_firm`.\n\nThe books are the user's `user_action_config_view` rows for that action with `variable_name = acc_voucher_book` (`value_id` -> `value`). The map can be empty (`{}`) with `Success`. `firmId` is only checked for existence; the books are not filtered by firm.\n\nRead-only. Errors are returned as HTTP 200 with `message: \"Error\"`. The body is read as raw JSON (`readFromJsonObject`); an empty or non-JSON body returns the error envelope, for example `A JSONObject text must begin with '{' at character 0`. Fields read with org.json `getString` (2009 `json.jar`) accept JSON strings or numbers; a JSON `null` is read as the text `\"null\"`. If closing the statement or result set in the handler's `finally` block throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.getJobworkInwardBookByLimitedUser`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "jobworkInwardBookByLimitedUser"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobworkInwardBookByLimitedUserRequest"
+              },
+              "example": {
+                "firmId": "1",
+                "mobileNo": "9876543210"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. Either the success envelope or the error envelope; see the examples.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/JobworkInwardBookByLimitedUserResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Configured books",
+                    "value": {
+                      "message": "Success",
+                      "data": {
+                        "12": "Grey Inward",
+                        "15": "Grey Inward - Unit 2"
+                      }
+                    }
+                  },
+                  "noFirm": {
+                    "summary": "firmId missing",
+                    "value": {
+                      "error": "Firm not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "noMobile": {
+                    "summary": "mobileNo missing",
+                    "value": {
+                      "error": "MobileNo not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "invalidFirm": {
+                    "summary": "firmId not in acc_firm",
+                    "value": {
+                      "error": "Invalid Firm",
+                      "message": "Error"
+                    }
+                  },
+                  "noUser": {
+                    "summary": "No user with that contact_no and a customer group",
+                    "value": {
+                      "error": "Limited User not found",
+                      "message": "Error"
+                    }
+                  },
+                  "notConfigured": {
+                    "summary": "customergroup not configured for the report action",
+                    "value": {
+                      "error": "Limited Party Group not configured",
+                      "message": "Error"
+                    }
+                  },
+                  "noAction": {
+                    "summary": "Report action missing from landing_page_actions",
+                    "value": {
+                      "error": "Report action not found.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Jobwork"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "JobworkInwardBookByLimitedUserRequest": {
+        "type": "object",
+        "properties": {
+          "firmId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Firm id; must exist in `acc_firm`."
+          },
+          "mobileNo": {
+            "type": "string",
+            "description": "Limited user's `users.contact_no`."
+          }
+        },
+        "required": [
+          "firmId",
+          "mobileNo"
+        ]
+      },
+      "JobworkInwardBookByLimitedUserResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "description": "Voucher book id (as string) -> voucher book name.",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

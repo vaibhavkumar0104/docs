@@ -1,33 +1,30 @@
 ---
 title: 'Introduction'
-description: 'Example section for showcasing API endpoints'
+description: 'How the MobiOffice ERP API works and how to test it'
 ---
 
-<Note>
-  If you're not looking to build API reference documentation, you can delete
-  this section by removing the api-reference folder.
-</Note>
+## One URL, many actions
 
-## Welcome
+Every ERP API is served by a single servlet:
 
-There are two ways to build API documentation: [OpenAPI](https://mintlify.com/docs/api-playground/openapi/setup) and [MDX components](https://mintlify.com/docs/api-playground/mdx/configuration). For the starter kit, we are using the following OpenAPI specification.
+`{server}/APIServlet?action=<action>`
 
-<Card
-  title="Plant Store Endpoints"
-  icon="leaf"
-  href="https://github.com/mintlify/starter/blob/main/api-reference/openapi.json"
->
-  View the OpenAPI specification file
-</Card>
+The `action` query parameter selects the operation. The servlet accepts both GET and POST; each API's page shows the method and body it expects.
+
+## Server URL
+
+There is no fixed server. On each API page, enter your ERP's base URL in the request bar before you send a request, for example `https://<your-erp-host>/erp`. See [Testing APIs](/guides/testing).
 
 ## Authentication
 
-All API endpoints are authenticated using Bearer tokens and picked up from the specification file.
+Authentication differs per API, and many APIs check none. APIs that use the standard token read the ERP JWT from the `Authorization` header as `Bearer <token>`. The firm and user are read from the token, which must carry `companyErpShortCode` and `MobileNumber`. Not every action checks a token, and some also check a permission; each API's page says what it needs.
 
-```json
-"security": [
-  {
-    "bearerAuth": []
-  }
-]
-```
+## Responses
+
+APIs that return the standard response wrapper use this envelope:
+
+- Success: `{ "data": { ... } }`
+- Failure: `{ "error": "Error: <reason>", "message": "Error" }`
+
+The HTTP status code and the exact response vary by API: some older actions return plain text or HTML. Check each API's page.
+

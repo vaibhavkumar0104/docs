@@ -1,0 +1,790 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Mobile",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `Mobile`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Legacy Mobile JSON Action",
+        "description": "Legacy multiplexer for an old mobile client. The body is a JSON object whose own `action` field selects one of two sub-actions:\n\n- `View OS Bills`: outstanding bills of a ledger as on a date (`ReportServiceImpl.getOSReportDetailViewUsingAsonDate`), plus one extra row with `refno` = `current on account` carrying the on-account balance in `osamount`. Read-only.\n- `Save Voucher`: inserts a voucher of **any type** through `FirmServiceImpl.insertVoucher` with the firm, book, cost center, user id and rows given in the body. Writes `acc_voucher_core` and related tables; `insertVoucher` runs in its own transaction and rolls back when its result does not contain `@@`. Tax list is always sent empty.\n\nAny other `action` value returns `{\"Response\": \"Action not found!\"}`. Sub-action names are compared case-sensitively.\n\nNo authentication: the servlet branch and handler check no token, session or password. `Save Voucher` trusts `firmid` and `userId` from the body, so any caller can post vouchers into any firm as any user id.\n\nResponse is JSON printed with `Content-Type: text/html;charset=UTF-8`, always status 200. If the body is not JSON, has no `action` key, or a `View OS Bills` / `Save Voucher` field is missing or unparseable, the exception propagates to the servlet and the client gets **200 with an empty body**.\n\nField values are read with org.json `getString`, which in the bundled `json.jar` returns `toString()` of any value, so numbers are accepted where strings are documented.\n\nHandler: `APIServlet.java` → `MobileJSON_Read.jsonRead`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Mobile"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MobileRequest"
+              },
+              "examples": {
+                "osBills": {
+                  "summary": "View OS Bills",
+                  "value": {
+                    "action": "View OS Bills",
+                    "ledger_id": 4581,
+                    "firm_id": 3,
+                    "fromDate": "01/04/2024",
+                    "toDate": "31/03/2025",
+                    "asOnDate": "13/03/2025",
+                    "columnname": "total"
+                  }
+                },
+                "saveVoucher": {
+                  "summary": "Save Voucher",
+                  "value": {
+                    "action": "Save Voucher",
+                    "voucherMap": {
+                      "vouchertype": "Sales_order",
+                      "firmid": "3",
+                      "voucherbookid": "21",
+                      "costCenterId": "1",
+                      "date": "13/03/2025",
+                      "serial_no": "46",
+                      "action": "Add",
+                      "remark": "From mobile"
+                    },
+                    "propertyMap": {
+                      "userId": "7",
+                      "userName": "rahul",
+                      "godownid": "5",
+                      "broker_id": "null",
+                      "effectiveDate": "13/03/2025"
+                    },
+                    "list": [
+                      {
+                        "ledger": "6120",
+                        "unit": "2",
+                        "quantity": "100",
+                        "rate": "55",
+                        "amount": "5500",
+                        "crdr": "1"
+                      },
+                      {
+                        "ledger": "4581",
+                        "unit": "2",
+                        "quantity": "100",
+                        "rate": "55",
+                        "amount": "5500",
+                        "crdr": "-1"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "JSON object with key `Response`, or an empty body when an exception escaped (see description).",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/MobileResponse"
+                },
+                "examples": {
+                  "osBills": {
+                    "summary": "View OS Bills",
+                    "value": {
+                      "Response": [
+                        {
+                          "voucherid": "8812",
+                          "date": "02-01-2025",
+                          "entrydate": "02-01-2025",
+                          "serial_num": "45",
+                          "type": "Sales",
+                          "voucher_book_id": "12",
+                          "firm_id": "3",
+                          "firmname": "Demo Textiles",
+                          "bookcode": "SB-45",
+                          "amount": "11800.00",
+                          "famount": "11800.0",
+                          "pramount": "-5000.00",
+                          "osamount": "6800.0",
+                          "days": "70",
+                          "osamount1": "6800.0",
+                          "refno": "",
+                          "remark": "",
+                          "firmshortcode": "DT",
+                          "ref_acc": "4581",
+                          "both_as_type": "0",
+                          "paymentTerms": "30"
+                        },
+                        {
+                          "date": "13-03-2025",
+                          "serial_num": "",
+                          "type": "",
+                          "firmname": "",
+                          "bookcode": "",
+                          "amount": "0.00",
+                          "famount": "0.00",
+                          "pramount": "0.00",
+                          "osamount": "-1500.0",
+                          "days": null,
+                          "refno": "current on account"
+                        }
+                      ]
+                    }
+                  },
+                  "saved": {
+                    "summary": "Save Voucher success: `<voucherId>@@<serialNo>`",
+                    "value": {
+                      "Response": "90211@@46"
+                    }
+                  },
+                  "unknown": {
+                    "summary": "Unknown sub-action",
+                    "value": {
+                      "Response": "Action not found!"
+                    }
+                  },
+                  "empty": {
+                    "summary": "Exception escaped: empty body",
+                    "value": ""
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Utility & Legacy"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "MobileRequest": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/ViewOSBillsRequest"
+          },
+          {
+            "$ref": "#/components/schemas/SaveVoucherRequest"
+          }
+        ],
+        "discriminator": {
+          "propertyName": "action"
+        }
+      },
+      "ViewOSBillsRequest": {
+        "type": "object",
+        "required": [
+          "action",
+          "ledger_id",
+          "firm_id",
+          "fromDate",
+          "toDate",
+          "asOnDate",
+          "columnname"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "View OS Bills"
+            ]
+          },
+          "ledger_id": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Party/ledger id, parsed with `Integer.parseInt(toString())`."
+          },
+          "firm_id": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Firm id. `<= 0` matches the party by name across all firms."
+          },
+          "fromDate": {
+            "type": "string",
+            "description": "Bill date from, `dd/MM/yyyy`."
+          },
+          "toDate": {
+            "type": "string",
+            "description": "Bill date to, `dd/MM/yyyy`."
+          },
+          "asOnDate": {
+            "type": "string",
+            "description": "Ageing/as-on date, `dd/MM/yyyy`."
+          },
+          "columnname": {
+            "type": "string",
+            "description": "Ageing bucket: `total` (case-insensitive) for all; `<from>-<to>` for days between; otherwise the last character is dropped and the rest is used as `days > <value>` (for example `90+`). **Concatenated into the SQL without escaping.**"
+          }
+        }
+      },
+      "SaveVoucherRequest": {
+        "type": "object",
+        "required": [
+          "action",
+          "voucherMap",
+          "propertyMap",
+          "list"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "Save Voucher"
+            ]
+          },
+          "voucherMap": {
+            "type": "object",
+            "required": [
+              "vouchertype",
+              "firmid",
+              "voucherbookid",
+              "costCenterId",
+              "date",
+              "serial_no",
+              "action"
+            ],
+            "properties": {
+              "vouchertype": {
+                "type": "string",
+                "description": "Voucher type constant, e.g. `Delievery_Challan`, `Sales_order`. Not validated here."
+              },
+              "firmid": {
+                "type": "string",
+                "description": "Firm id (integer as string)."
+              },
+              "voucherbookid": {
+                "type": "string",
+                "description": "Voucher book id (integer)."
+              },
+              "costCenterId": {
+                "type": "string",
+                "description": "Cost center id (integer)."
+              },
+              "date": {
+                "type": "string",
+                "description": "Voucher date, `dd/MM/yyyy`."
+              },
+              "serial_no": {
+                "type": "string",
+                "description": "Serial number (integer)."
+              },
+              "action": {
+                "type": "string",
+                "description": "Passed to `insertVoucher` as its action (the web client uses values such as `Add`). Not validated here."
+              },
+              "ref_no": {
+                "type": "string"
+              },
+              "remark": {
+                "type": "string"
+              },
+              "indentNo": {
+                "type": "string"
+              },
+              "desc": {
+                "type": "string"
+              }
+            }
+          },
+          "propertyMap": {
+            "type": "object",
+            "required": [
+              "userId",
+              "userName"
+            ],
+            "properties": {
+              "godownid": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "category_godownid": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "category_godownName": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "broker_id": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "salesman": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "lr_date": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "customer_ledger_id": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "po_voucher_id": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "poDetails": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "poId": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "challanDate": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "consignee_id": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "consignee_address_id": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "consignee_name": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "consignee_Address": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "dueTerm_BillDateDays": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "interestRate": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "refDate": {
+                "type": "string",
+                "description": "Optional. The string `null` is stored as null."
+              },
+              "effectiveDate": {
+                "type": "string",
+                "description": "Optional, `dd/MM/yyyy`; the string `null` is stored as null."
+              },
+              "userId": {
+                "type": "string",
+                "description": "Required. Numeric user id, parsed with `Integer.parseInt`. Recorded as the voucher's user; not verified against anything."
+              },
+              "userName": {
+                "type": "string",
+                "description": "Required. User name recorded with the voucher."
+              },
+              "soCloseMap": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Required when `voucherMap.vouchertype` is `Delievery_Challan` (case-insensitive): every value must parse as an integer. The parsed map is then discarded and never passed on."
+              }
+            }
+          },
+          "list": {
+            "type": "array",
+            "description": "Voucher rows.",
+            "items": {
+              "type": "object",
+              "required": [
+                "crdr"
+              ],
+              "properties": {
+                "poledger": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "ledger": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "lremark": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "ref6": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "vbookid": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "poid": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "orderqty": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "rcvdqty": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "balqty": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "cqty": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "godownid": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "category_godownid": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "process_reference_label": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "specialDetails": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "sgst": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "cgst": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "igst": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "sec_rate": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "sec_rcvdqty": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "sec_qty": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "sec_orderqty": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "sec_balqty": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "sec_cqty": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "itemdiscount": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "mainGroupName": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "sec_unitId": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "itemtax": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "master_sale_rate": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "actionType": {
+                  "type": "string",
+                  "description": "Optional, passed through as a string (the string `null` becomes null for most keys)."
+                },
+                "crdr": {
+                  "type": "string",
+                  "description": "Required. `1` or `-1`, parsed with `Integer.parseInt`."
+                },
+                "quantity": {
+                  "type": "string",
+                  "description": "Optional, default `0`."
+                },
+                "rate": {
+                  "type": "string",
+                  "description": "Optional, default `0`."
+                },
+                "amount": {
+                  "type": "string",
+                  "description": "Optional, default `0`."
+                },
+                "unit": {
+                  "type": "string",
+                  "description": "Optional unit id, parsed as integer."
+                },
+                "itemunit": {
+                  "type": "string",
+                  "description": "Optional unit id, parsed as integer."
+                },
+                "hasItemDetails": {
+                  "type": "string",
+                  "description": "Optional, `Boolean.parseBoolean`."
+                },
+                "isPrimaryUnit": {
+                  "type": "string",
+                  "description": "Optional, `Boolean.parseBoolean`."
+                },
+                "itempropertymap": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "Optional. Every value is converted to a string."
+                },
+                "takaDetailList": {
+                  "type": "array",
+                  "description": "Read only when the voucher type is `Delievery_Challan`.",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "issueNo",
+                      "taka_no",
+                      "parcelNo",
+                      "quantity"
+                    ],
+                    "properties": {
+                      "issueNo": {
+                        "type": "string"
+                      },
+                      "taka_no": {
+                        "type": "string"
+                      },
+                      "parcelNo": {
+                        "type": "string"
+                      },
+                      "quantity": {
+                        "type": "string"
+                      },
+                      "p2": {
+                        "type": "string"
+                      },
+                      "lot_no": {
+                        "type": "string"
+                      },
+                      "folding_machine": {
+                        "type": "string"
+                      },
+                      "SuppLedgerId": {
+                        "type": "string"
+                      },
+                      "color": {
+                        "type": "string"
+                      },
+                      "second_unit_qty": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "MobileResponse": {
+        "type": "object",
+        "required": [
+          "Response"
+        ],
+        "properties": {
+          "Response": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/OSBillRow"
+                },
+                "description": "View OS Bills."
+              },
+              {
+                "type": "string",
+                "description": "Save Voucher: `<voucherId>@@<serialNo>` on success, otherwise the error text returned by `insertVoucher` (for example `Error:<message>`). Or `Action not found!`."
+              }
+            ]
+          }
+        }
+      },
+      "OSBillRow": {
+        "type": "object",
+        "description": "All values are strings (or null). Rows with outstanding amount within ±0.009 are removed. The last row is the on-account row, which has only the keys shown in its example. `ref_acc` is present only when the ledger is a party (`customers`).",
+        "properties": {
+          "voucherid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entrydate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serial_num": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voucher_book_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firm_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firmname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bookcode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "famount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "pramount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osamount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "days": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "osamount1": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "refno": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remark": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firmshortcode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref_acc": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "both_as_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "paymentTerms": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

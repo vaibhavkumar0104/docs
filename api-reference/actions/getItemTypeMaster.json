@@ -1,0 +1,206 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getItemTypeMaster",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getItemTypeMaster`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "List Item Types",
+        "description": "Returns the named item types of the firm in the token.\n\nReads only the `ItemType` parameter and the `Authorization` header, so GET and POST behave the same (the servlet handles both identically).\n\nAuth is checked inline, not with the shared token helper: the header must start with `Bearer ` (otherwise the response is `Invalid token.` / `Authorization token is required.`), the JWT signature and expiry are verified, and the firm is taken from `companyErpShortCode`. `MobileNumber` is **not** required or checked, and no user or permission is checked.\n\n`ItemType` is effectively required: when it is missing the handler hits a NullPointerException and returns `{\"message\":\"error\"}` with no `error` text. Names are trimmed and escaped; only exact name matches within the token's firm are returned.\n\nThe servlet never calls `response.setStatus` for this action, so every outcome, including errors, is HTTP 200; check `message`/`error` in the body.\n\nHandler: `APIServlet.java` → `AppAPI.getItemTypeMaster`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getItemTypeMaster"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "ItemType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated item type names, e.g. `Raw Material,Finished Goods`. Required in practice: if absent the handler fails with a NullPointerException."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Item type list (possibly empty), or an error envelope (still HTTP 200).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ItemTypeListResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Types",
+                    "value": {
+                      "message": "Success",
+                      "data": [
+                        {
+                          "name": "Raw Material",
+                          "status": "Active",
+                          "created_by": "admin",
+                          "created_on": "01/04/23",
+                          "modified_by": "admin",
+                          "modified_on": "01/04/23"
+                        }
+                      ]
+                    }
+                  },
+                  "noToken": {
+                    "summary": "No Bearer header",
+                    "value": {
+                      "error": "Authorization token is required.",
+                      "message": "Invalid token."
+                    }
+                  },
+                  "expired": {
+                    "summary": "Expired token",
+                    "value": {
+                      "error": "Error : Token is expired ! ",
+                      "message": "error"
+                    }
+                  },
+                  "badFirm": {
+                    "summary": "Firm in token not found",
+                    "value": {
+                      "error": "Invalid firm :DEMO",
+                      "message": "Invalid firm."
+                    }
+                  },
+                  "noItemType": {
+                    "summary": "ItemType parameter missing",
+                    "value": {
+                      "message": "error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. Only `companyErpShortCode` is read from it for this action; `MobileNumber` is not checked."
+      }
+    },
+    "schemas": {
+      "ItemTypeListResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "Active",
+                    "Archive"
+                  ]
+                },
+                "created_by": {
+                  "type": "string"
+                },
+                "created_on": {
+                  "type": "string",
+                  "description": "`dd/mm/yy`"
+                },
+                "modified_by": {
+                  "type": "string"
+                },
+                "modified_on": {
+                  "type": "string",
+                  "description": "`dd/mm/yy`"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Failure envelope. `error` is the exception text; it is omitted when the exception had no message (for example a NullPointerException).",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text. Omitted when the underlying exception message is null."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "error",
+              "Invalid token.",
+              "Invalid firm."
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

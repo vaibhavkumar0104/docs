@@ -1,0 +1,967 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "employeeDetailsByMobileNo",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `employeeDetailsByMobileNo`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Employee Details By Machine Code",
+        "description": "Returns the full Employee Master record of one employee, found by firm and `machine_code` (the request field is called `mobileNo`).\n\n**No authentication.** The servlet and handler check no token, session or secret; anyone who can reach `/APIServlet` can call this action.\n\nHow it works: `firmId` must exist in `acc_firm`; the employee is the first `employee` row of that firm whose `machine_code` equals `mobileNo`. If none matches, the report is filtered on `emp_id = '0'` and the result is `Data not found`. Employees of any status (Active or Left) are returned.\n\nData comes from `RPCReportServiceImpl.getEmployeeMasterVR`, the Employee Master report. It includes personal identifiers (Aadhaar, PAN, passport, bank account), returned without authentication.\n\nIf `getEmployeeMasterVR` hits an exception it does not throw: it returns a single row `{\"Error\": \"<message>\"}`. The handler treats that as data, so the client gets `message: \"Success\"` with that row as `data`.\n\n`PF_Applicable` / `ESI_Applicable`: when the employee's latest salary uses master-wise component values (`salary_component_value_master_wise`) and a component is named `PF` or `ESI`, the flag is recomputed from `row.get(\"PF\")` / `row.get(\"ESI\")`, which is still null at that point, so it is set to `No` regardless of the employee setting. The `ESI` component key itself is then not added to the row (`RPCReportServiceImpl.java:8451-8466`).\n\nRead-only. Errors are returned as HTTP 200 with `message: \"Error\"`. A non-numeric `firmId` that MySQL still matches (e.g. `\"1abc\"`) fails with a `NumberFormatException` message. The body is read as raw JSON (`readFromJsonObject`); an empty or non-JSON body returns the error envelope, for example `A JSONObject text must begin with '{' at character 0`. Fields read with org.json `getString` (2009 `json.jar`) accept JSON strings or numbers; a JSON `null` is read as the text `\"null\"`. If closing the statement or result set in the handler's `finally` block throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.getEmployeeDetailsByMobileNo`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "employeeDetailsByMobileNo"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmployeeDetailsByMobileNoRequest"
+              },
+              "example": {
+                "firmId": "1",
+                "mobileNo": "9876543210"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. Either the success envelope or the error envelope; see the examples.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/EmployeeDetailsResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Employee found",
+                    "value": {
+                      "message": "Success",
+                      "data": {
+                        "Firm": "ABC Textiles",
+                        "Status": "Active",
+                        "Emp_Code": "E001",
+                        "Machine_Code": "9876543210",
+                        "Professional_Title": null,
+                        "First_Name": "Ramesh",
+                        "Father_Name": null,
+                        "Last_Name": "Patel",
+                        "Ledger_Name": "Ramesh Patel",
+                        "Loan_Ledger_Name": null,
+                        "User_Name": null,
+                        "Gender": "Male",
+                        "Address": null,
+                        "City": "Surat",
+                        "State": "Gujarat",
+                        "Country": "India",
+                        "Pincode": null,
+                        "Mobile_No": "9876543210",
+                        "Phone_No": null,
+                        "Email_Id": null,
+                        "Present_Address": null,
+                        "Present_City": null,
+                        "Present_State": null,
+                        "Present_Country": null,
+                        "Present_Pincode": null,
+                        "Present_Mobile_No": null,
+                        "Present_Phone_No": null,
+                        "Shift": "General",
+                        "Department": "Weaving",
+                        "Designation": "Operator",
+                        "DOJ": "01/04/2024",
+                        "Join_Month": "2024-Apr",
+                        "DOL": null,
+                        "Leaving_Month": null,
+                        "DOB": null,
+                        "Place_Of_Birth": null,
+                        "Maritial_Status": null,
+                        "Blood_Group": null,
+                        "Aadhar_No": null,
+                        "Aadhar_Name": null,
+                        "Driving_Licence": null,
+                        "PAN_No": null,
+                        "PAN_Name": null,
+                        "Passport_No": null,
+                        "Passport_Issue_Date": null,
+                        "Passport_Expiry_Date": null,
+                        "Religion": null,
+                        "Nationality": null,
+                        "Division": null,
+                        "Cost_Center": null,
+                        "Category": null,
+                        "Grade": null,
+                        "Branch": null,
+                        "Weekly_Off": null,
+                        "Mode_Of_Payment": null,
+                        "UAN_No": null,
+                        "Mother_Maiden_Name": null,
+                        "PF_No": null,
+                        "PF_Applicable": "Yes",
+                        "ESI_No": null,
+                        "ESI_Applicable": "No",
+                        "Leaving_Reason": null,
+                        "Submission_Date": null,
+                        "Left_The_Organisation": null,
+                        "Is_Deceased": null,
+                        "Is_Firtoberehired": null,
+                        "Final_Settlement_Date": null,
+                        "Stop_Compute_Salary": "No",
+                        "Stop_Salary_Reason": null,
+                        "ReportingTo_EmpCode": null,
+                        "ReportingTo_EmpName": null,
+                        "Created_on": "01/04/2024",
+                        "Created_By": "admin",
+                        "Modified_By": null,
+                        "Modified_On": null,
+                        "Remark": null,
+                        "Daily_Wages": "No",
+                        "Fixed_Bonus": null,
+                        "Salary": 18000,
+                        "Salary_Increment_Date": "01/04/2026",
+                        "Salary_Structure": "Staff",
+                        "Basic": "12000",
+                        "HRA": "6000"
+                      }
+                    }
+                  },
+                  "noFirm": {
+                    "summary": "firmId missing",
+                    "value": {
+                      "error": "Firm not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "noMobile": {
+                    "summary": "mobileNo missing",
+                    "value": {
+                      "error": "Mobile No not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "invalidFirm": {
+                    "summary": "firmId not in acc_firm",
+                    "value": {
+                      "error": "Invalid Firm",
+                      "message": "Error"
+                    }
+                  },
+                  "noData": {
+                    "summary": "No employee with that machine_code",
+                    "value": {
+                      "error": "Data not found",
+                      "message": "Error"
+                    }
+                  },
+                  "tooMany": {
+                    "summary": "More than one row",
+                    "value": {
+                      "error": "Too many records found",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "HR - Employees"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "EmployeeDetailsByMobileNoRequest": {
+        "type": "object",
+        "properties": {
+          "firmId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Firm id (`acc_firm.id`)."
+          },
+          "mobileNo": {
+            "type": "string",
+            "description": "Employee's `employee.machine_code`."
+          }
+        },
+        "required": [
+          "firmId",
+          "mobileNo"
+        ]
+      },
+      "EmployeeDetailsResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EmployeeMasterRow"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "Error": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Error"
+                ],
+                "description": "Returned with `message: Success` when the report query itself failed."
+              }
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "EmployeeMasterRow": {
+        "type": "object",
+        "description": "One employee from `RPCReportServiceImpl.getEmployeeMasterVR`. The fixed keys are always present (value may be null). Bank, salary, previous-salary and deputation keys appear only when such records exist (bank: the last `bank_detail_of_employee` row wins). Each salary component of the employee's latest salary row also appears as a key named after `payroll_salary_component.name`, with its value as text, except that a value of exactly `0` or `1` is replaced by `Yes`.",
+        "properties": {
+          "Firm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Emp_Code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Machine_Code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Professional_Title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "First_Name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Father_Name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Last_Name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Ledger_Name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Loan_Ledger_Name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "User_Name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Gender": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "City": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "State": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Pincode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Mobile_No": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Phone_No": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Email_Id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Present_Address": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Present_City": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Present_State": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Present_Country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Present_Pincode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Present_Mobile_No": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Present_Phone_No": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Shift": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Department": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Designation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "DOJ": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dd/MM/yyyy` or null."
+          },
+          "Join_Month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`yyyy-Mon`, e.g. `2024-Apr`."
+          },
+          "DOL": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dd/MM/yyyy` or null."
+          },
+          "Leaving_Month": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`yyyy-Mon` or null."
+          },
+          "DOB": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dd/MM/yyyy` or null."
+          },
+          "Place_Of_Birth": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Maritial_Status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Blood_Group": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Aadhar_No": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Aadhar_Name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Driving_Licence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "PAN_No": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "PAN_Name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Passport_No": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Passport_Issue_Date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Passport_Expiry_Date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Religion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Nationality": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Division": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Cost_Center": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Category": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Grade": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Branch": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Weekly_Off": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Mode_Of_Payment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "UAN_No": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Mother_Maiden_Name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "PF_No": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "PF_Applicable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`Yes`/`No` from `employee.pf_applicable`; can be overwritten from master-wise salary components (see description)."
+          },
+          "ESI_No": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ESI_Applicable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`Yes`/`No` from `employee.esi_applicable`; can be overwritten from master-wise salary components."
+          },
+          "Leaving_Reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Submission_Date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dd/MM/yyyy` or null."
+          },
+          "Left_The_Organisation": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Is_Deceased": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Is_Firtoberehired": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Final_Settlement_Date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dd/MM/yyyy` or null."
+          },
+          "Stop_Compute_Salary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`Yes`/`No`."
+          },
+          "Stop_Salary_Reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ReportingTo_EmpCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ReportingTo_EmpName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Created_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dd/MM/yyyy` or null. Note the lowercase `o` in the key."
+          },
+          "Created_By": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Modified_By": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Modified_On": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dd/MM/yyyy` or null."
+          },
+          "Remark": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Daily_Wages": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`Yes`/`No` from `employee.per_dey_salary`."
+          },
+          "Fixed_Bonus": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "Bank_Name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present only when the related record exists."
+          },
+          "Account_No": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present only when the related record exists."
+          },
+          "IFSC": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present only when the related record exists."
+          },
+          "Bank_Address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present only when the related record exists."
+          },
+          "Prepaid_Card_Name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present only when the related record exists."
+          },
+          "Prepaid_Card_No": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present only when the related record exists."
+          },
+          "Prepaid_Card_Expiry_Date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present only when the related record exists."
+          },
+          "Batch_No": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present only when the related record exists."
+          },
+          "Salary": {
+            "type": "number",
+            "description": "Latest `employee_salary.salary`. Present only when the employee has a salary row with a structure. Present only when the related record exists."
+          },
+          "Salary_Increment_Date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dd/MM/yyyy` of the latest salary row. Present only when the related record exists."
+          },
+          "Salary_Structure": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present only when the related record exists."
+          },
+          "Last_Increased_Salary": {
+            "type": "number",
+            "description": "Salary of the second-latest salary row, when there is one. Present only when the related record exists."
+          },
+          "Last_Increased_Salary_Date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dd/MM/yyyy`. Present only when the related record exists."
+          },
+          "Deputed_From_Date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`dd/MM/yyyy` of the latest deputation. Present only when the related record exists."
+          },
+          "Deputed_To_Customer_Name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present only when the related record exists."
+          },
+          "Deputation_Remark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Present only when the related record exists."
+          }
+        },
+        "required": [
+          "Firm",
+          "Status",
+          "Emp_Code",
+          "Machine_Code",
+          "Professional_Title",
+          "First_Name",
+          "Father_Name",
+          "Last_Name",
+          "Ledger_Name",
+          "Loan_Ledger_Name",
+          "User_Name",
+          "Gender",
+          "Address",
+          "City",
+          "State",
+          "Country",
+          "Pincode",
+          "Mobile_No",
+          "Phone_No",
+          "Email_Id",
+          "Present_Address",
+          "Present_City",
+          "Present_State",
+          "Present_Country",
+          "Present_Pincode",
+          "Present_Mobile_No",
+          "Present_Phone_No",
+          "Shift",
+          "Department",
+          "Designation",
+          "DOJ",
+          "Join_Month",
+          "DOL",
+          "Leaving_Month",
+          "DOB",
+          "Place_Of_Birth",
+          "Maritial_Status",
+          "Blood_Group",
+          "Aadhar_No",
+          "Aadhar_Name",
+          "Driving_Licence",
+          "PAN_No",
+          "PAN_Name",
+          "Passport_No",
+          "Passport_Issue_Date",
+          "Passport_Expiry_Date",
+          "Religion",
+          "Nationality",
+          "Division",
+          "Cost_Center",
+          "Category",
+          "Grade",
+          "Branch",
+          "Weekly_Off",
+          "Mode_Of_Payment",
+          "UAN_No",
+          "Mother_Maiden_Name",
+          "PF_No",
+          "PF_Applicable",
+          "ESI_No",
+          "ESI_Applicable",
+          "Leaving_Reason",
+          "Submission_Date",
+          "Left_The_Organisation",
+          "Is_Deceased",
+          "Is_Firtoberehired",
+          "Final_Settlement_Date",
+          "Stop_Compute_Salary",
+          "Stop_Salary_Reason",
+          "ReportingTo_EmpCode",
+          "ReportingTo_EmpName",
+          "Created_on",
+          "Created_By",
+          "Modified_By",
+          "Modified_On",
+          "Remark",
+          "Daily_Wages",
+          "Fixed_Bonus"
+        ],
+        "additionalProperties": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Salary component name -> value (`0`/`1` become `Yes`)."
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

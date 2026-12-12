@@ -1,0 +1,221 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GetMaterialissuewithRequisitionList",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `GetMaterialissuewithRequisitionList`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "List Material Issues Against Requisitions",
+        "description": "Lists `Material_Issue_With_Requisition` voucher rows of one voucher book in the token's firm, newest first (by `modified_on`, then serial).\n\nReads only query parameters; POST works the same because the servlet handles GET and POST identically.\n\n**Auth:** inline JWT check (see the security scheme). No permission check. Read-only.\n\nOnly credit-side item rows (`cr_dr = 1`) whose `ref1` is not `WIP` are returned; because the SQL uses `vr.ref1 != 'WIP'`, rows with `ref1` NULL are also excluded. Items named `In House Consumption` are excluded. `Machine` is the issue voucher's `machine_label` property.\n\nThe `ItemType` parameter is read but never used. The optional `taskid` filter has the same double-quoting defect as `GetRequisitionList` and, as coded, matches no rows.\n\nHandler: `APIServlet.java` → `AppAPI.GetMaterialissuewithRequisitionList`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GetMaterialissuewithRequisitionList"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "VoucherBook",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Material issue voucher book name (`acc_voucher_book.name`)."
+          },
+          {
+            "name": "taskid",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated TaskIDs. As coded, this filter matches no rows (see description)."
+          },
+          {
+            "name": "ItemType",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Read but ignored."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/IssueListResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/IssueListError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Rows found",
+                    "value": {
+                      "message": "Successfully get Material issue with Requisition List",
+                      "data": [
+                        {
+                          "IssueDate": "11-12-2026",
+                          "IssueNumber": "MIR-57",
+                          "unit": "Nos",
+                          "Machine": "Dyeing : Jet Dyeing 3",
+                          "ItemName": "Bearing 6203",
+                          "quantity": 4,
+                          "TaskID": "T-4471"
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "summary": "No rows",
+                    "value": {
+                      "message": "Data not Found"
+                    }
+                  },
+                  "noBook": {
+                    "summary": "VoucherBook missing",
+                    "value": {
+                      "error": "VoucherBook not available",
+                      "message": "System error occur during getting Material issue with RequisitionList List"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Requisition & Material Issue"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The header must start with `Bearer ` (any other form is treated as no token). Signature and `exp` are checked. Only `companyErpShortCode` is used (firm shortcode); `MobileNumber` is not read and no user lookup is done."
+      }
+    },
+    "schemas": {
+      "IssueRow": {
+        "type": "object",
+        "properties": {
+          "IssueDate": {
+            "type": "string",
+            "description": "`dd-MM-yyyy`. Omitted when the voucher date is null."
+          },
+          "IssueNumber": {
+            "type": "string",
+            "description": "`<book shortcode>-<serial>`."
+          },
+          "unit": {
+            "type": "string"
+          },
+          "Machine": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ItemName": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Issued quantity (row amount), Java float."
+          },
+          "TaskID": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "IssueNumber",
+          "unit",
+          "Machine",
+          "ItemName",
+          "quantity",
+          "TaskID"
+        ]
+      },
+      "IssueListResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Successfully get Material issue with Requisition List`, or `Data not Found` (no `data`)."
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueRow"
+            }
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "IssueListError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "`System error occur during getting Material issue with RequisitionList List`, or `Invalid firm.`."
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      }
+    }
+  }
+}

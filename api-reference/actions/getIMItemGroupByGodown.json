@@ -1,0 +1,195 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getIMItemGroupByGodown",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getIMItemGroupByGodown`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "List Item Groups by Godown",
+        "description": "Returns the distinct item groups of items whose default godown is the given godown.\n\nNo authentication: the handler checks no token, header or credential. Anyone who can reach the server can call it.\n\n`firmName` is an exact firm name, or `All` (case-insensitive) for every firm. One of `godown_id` or `godown` is required (`Either godown or godown_id is needed in parameter.`).\n\n- `godown_id` given: used directly (parsed as an integer).\n- Only `godown` and a real firm: looked up by name in that firm; not found gives `Invalid godown: <name>`.\n- Only `godown` and `firmName` = `All`: the name is matched across all firms by a sub-query built by **string concatenation without escaping**.\n\n`do_not_show_in_third_party_app` (default `false`) is compared case-insensitively with the item group's `Do Not Show In Third Party App` property (missing = `false`).\n\nAn empty result is returned as an error: `Item Group not found`.\n\nThe servlet never calls `response.setStatus` for this action, so every outcome, including errors, is HTTP 200; check `message`/`error` in the body.\n\nHandler: `APIServlet.java` → `APIItem.getIMItemGroupByGodown`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getIMItemGroupByGodown"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ItemGroupByGodownRequest"
+              },
+              "example": {
+                "firmName": "Demo Textiles",
+                "godown": "Main Godown"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Item group list, or an error envelope (still HTTP 200).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ItemGroupByGodownResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Groups",
+                    "value": {
+                      "message": "success",
+                      "data": [
+                        {
+                          "id": "12",
+                          "Name": "Yarn"
+                        },
+                        {
+                          "id": "15",
+                          "Name": "Chemicals"
+                        }
+                      ]
+                    }
+                  },
+                  "noGodown": {
+                    "summary": "Neither godown nor godown_id",
+                    "value": {
+                      "error": "Either godown or godown_id is needed in parameter.",
+                      "message": "Error"
+                    }
+                  },
+                  "empty": {
+                    "summary": "No groups",
+                    "value": {
+                      "error": "Item Group not found",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ItemGroupByGodownRequest": {
+        "type": "object",
+        "required": [
+          "firmName"
+        ],
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Exact firm name (`acc_firm_core.name`) or `All`."
+          },
+          "godown": {
+            "type": "string",
+            "description": "Godown name. Used only when `godown_id` is absent."
+          },
+          "godown_id": {
+            "type": "string",
+            "description": "Godown id, parsed with `Integer.parseInt`. Numbers are accepted too."
+          },
+          "do_not_show_in_third_party_app": {
+            "type": "string",
+            "default": "false",
+            "description": "Not validated; compared with the group's property value."
+          }
+        }
+      },
+      "ItemGroupByGodownResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "Name"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "Name": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Failure envelope. `error` is the exception text; it is omitted when the exception had no message (for example a NullPointerException).",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text. Omitted when the underlying exception message is null."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}
