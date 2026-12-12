@@ -283,5 +283,10 @@
   },
   "fonts": {
     "family": "Geist"
+  },
+  "api": {
+    "playground": {
+      "proxy": false
+    }
   }
 }

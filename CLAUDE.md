@@ -38,8 +38,8 @@ A page that 404s locally usually means `mint dev` was not run from the folder co
 
 ### Testing (Try it)
 
-- The ERP sends no CORS headers (no CORS filter in `web.xml`, Tomcat `conf`, or server code; preflight returns no `Access-Control-Allow-Origin`). `api.playground.proxy: false` will therefore fail in the browser.
-- The playground proxy (Mintlify cloud and the local `mint dev` server alike) only allows public `https://` URLs and blocks private ranges (192.168/16, 10/8, 172.16/12, 127/8, …) — verified in the CLI's `q7` URL check. A LAN ERP on `http://` cannot be tested with Try it; `api.playground.proxy: false` would need CORS on the ERP.
+- `docs.json` sets `api.playground.proxy: false`, so Try it calls the entered `baseUrl` straight from the browser. Mintlify's proxy (cloud and the local `mint dev` server alike) only allows public `https://` URLs and blocks private ranges (verified in the CLI's `q7` URL check), and no ERP sends CORS headers.
+- `tools/erp-bridge.mjs` (Node built-ins only) is the way to test: `node tools/erp-bridge.mjs --target http://<erp-host>:<port>` listens on `127.0.0.1:8010`, forwards to that one ERP, answers CORS preflights and adds CORS + `Access-Control-Allow-Private-Network` headers. Users set baseUrl to `http://localhost:8010/erp`. Verified locally: `mint dev` page → bridge → LAN ERP `ECHO` returned the live 200 body. Not verified: the published https site calling the bridge on localhost.
 - The system npm here (Debian package, 9.2.0) reports false `EINTEGRITY` errors on correct tarballs. Run the CLI with `corepack pnpm@9 dlx mint@latest dev` instead (verified working).
 
 ## Publishing workflow
