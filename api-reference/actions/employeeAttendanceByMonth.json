@@ -1,0 +1,243 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "employeeAttendanceByMonth",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `employeeAttendanceByMonth`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Employee Attendance Calendar By Month",
+        "description": "Returns one entry per calendar day of a month for one employee: first IN punch, last OUT punch and leave-type status.\n\n**No authentication.** The servlet and handler check no token, session or secret; anyone who can reach `/APIServlet` can call this action. The firm and employee are taken from the request body.\n\nHow it works:\n1. `month` and `year` are parsed (`Integer.parseInt`); non-numeric values fail with `Invalid month` / `Invalid year`.\n2. `firmId` must exist in `acc_firm`.\n3. The employee is the first `employee` row of the firm whose **`machine_code`** equals `mobileNo`. **If no employee matches, no error is raised**: the handler continues with employee id 0 and returns every day of the month with blank values.\n4. Punches come from `employee_attendance_log` (min IN / max OUT per day) and status from `employee_attendance` joined to `leave_type.shortcode`.\n5. The day list is built from `01/<month>/<year>` parsed leniently, so an out-of-range month (for example 13) still returns a list of blank days instead of an error.\n\nRead-only. Errors are returned as HTTP 200 with `message: \"Error\"`. The body is read as raw JSON (`readFromJsonObject`); an empty or non-JSON body returns the error envelope, for example `A JSONObject text must begin with '{' at character 0`. Fields read with org.json `getString` (2009 `json.jar`) accept JSON strings or numbers; a JSON `null` is read as the text `\"null\"`. If closing the statement or result set in the handler's `finally` block throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.getEmployeeAttendanceByMonth`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "employeeAttendanceByMonth"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmployeeAttendanceByMonthRequest"
+              },
+              "example": {
+                "firmId": "1",
+                "mobileNo": "9876543210",
+                "month": "11",
+                "year": "2026"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. Either the success envelope or the error envelope; see the examples.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/EmployeeAttendanceByMonthResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Month calendar (truncated)",
+                    "value": {
+                      "message": "Success",
+                      "data": [
+                        {
+                          "date": "01/11/2026",
+                          "in": "01/11/2026 09:02",
+                          "out": "01/11/2026 18:10",
+                          "status": null
+                        },
+                        {
+                          "date": "02/11/2026",
+                          "in": "",
+                          "out": "",
+                          "status": "CL"
+                        },
+                        {
+                          "date": "03/11/2026",
+                          "in": "",
+                          "out": "",
+                          "status": ""
+                        }
+                      ]
+                    }
+                  },
+                  "invalidYear": {
+                    "summary": "year missing or not numeric",
+                    "value": {
+                      "error": "Invalid year",
+                      "message": "Error"
+                    }
+                  },
+                  "invalidFirm": {
+                    "summary": "firmId not in acc_firm",
+                    "value": {
+                      "error": "Invalid Firm",
+                      "message": "Error"
+                    }
+                  },
+                  "noMobile": {
+                    "summary": "mobileNo blank",
+                    "value": {
+                      "error": "Emp_Code not found!",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "HR - Attendance"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "EmployeeAttendanceByMonthRequest": {
+        "type": "object",
+        "properties": {
+          "firmId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Firm id (`acc_firm.id`)."
+          },
+          "mobileNo": {
+            "type": "string",
+            "description": "Employee's `employee.machine_code` in that firm."
+          },
+          "month": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Month number. Range not validated."
+          },
+          "year": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        },
+        "required": [
+          "firmId",
+          "mobileNo",
+          "month",
+          "year"
+        ]
+      },
+      "EmployeeAttendanceByMonthResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "description": "One entry per day of the month, in date order.",
+            "items": {
+              "$ref": "#/components/schemas/AttendanceDay"
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "AttendanceDay": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`."
+          },
+          "in": {
+            "type": "string",
+            "description": "Earliest IN punch, `dd/MM/yyyy HH:mm`, or empty string."
+          },
+          "out": {
+            "type": "string",
+            "description": "Latest OUT punch, `dd/MM/yyyy HH:mm`, or empty string."
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`leave_type.shortcode` for the day. Empty string on days with no punch and no attendance row; `null` on days that have punches but no attendance row."
+          }
+        },
+        "required": [
+          "date",
+          "in",
+          "out",
+          "status"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

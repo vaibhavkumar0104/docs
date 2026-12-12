@@ -1,0 +1,709 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetSODetailUsingPOIdRequest",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetSODetailUsingPOIdRequest`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Get SO Row Detail and Taka Stock (Async Callback)",
+        "description": "Asynchronous version of `appGetSODetailUsingPOId`: same lookup, result delivered to `requestURL`.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\n**Asynchronous.** The handler copies the inputs, starts a background thread and returns at once with `{\"message\":\"Success\",\"data\":\"Success\"}`. That acknowledgement means only that the thread was started; it is returned even when required inputs are missing or invalid. The thread does the work and then POSTs the result as JSON (`Content-Type: application/json`) to `requestURL`, with no authentication header. The connection is cast to `HttpsURLConnection`, so `requestURL` must be an `https://` URL: with an `http://` URL (or a missing/invalid one) the cast or URL parse fails, the exception is printed in the server log, and no callback is sent. The callback's HTTP response is only logged; there is no retry.\n\n**Body reading.** The body is parsed first; an empty or invalid JSON body fails immediately with `{\"message\":\"Error\",\"error\":<parser message>}`. Fields are then read with `getString(...).trim()` in the order `requestURL`, `uniqueId`, `dcBook`, `firmName`, `selectedSORowId`, `selectedSODesign`, `godownName` inside one `try` with an empty `catch`: the first missing field silently leaves it and every later field null. The worker then fails with a `NullPointerException`; the callback has `message` `Error` and an `error` holding the NPE message, or no `error` key at all on JVMs where that message is null.\n\nLooks up, in order: the firm by exact name; the DC voucher book `dcBook` in that firm; the item short code for the design name; the godown `godownName` in that firm. `selectedSODesign` is split on `@@`: part 0 is `<SO book name>-<SO serial no>` (split at the last `-`), part 1 is the design (item) name; further parts are ignored. It then loads the pending rows of that SO (`FirmServiceImpl.getSOdetailUsingPOid`, pending = balance > 0; a `Closed` SO returns nothing) and picks the row whose `rowid` equals `selectedSORowId` (case-insensitive). Book properties `SO Tag Filter in Q Press Popup`, `Auto Filter Taka To Selected Grade` and `Show Finish Checking Taka Only` on the DC book add `tags`, `grade` and `type = Refolding_Inward` filters respectively. Stock is read from `pending_greige_taka_view_not_in_process` with `firm_id`, `design_no` (= `<item shortcode>-<design name>`), `category`, `godown`, `date(Date) <= today`, `color` and `band` all compared for equality. A null filter value is compared with `IS NULL`, not skipped. `color`/`band` come from the SO row's p1/p3.\n\nIf the SO row's `category_godown_id` is missing or holds more than one id (it is a `group_concat`), `Integer.parseInt` fails and the exception message is returned as the error.\n\nRead-only. The connection opened by the worker method is never closed.\n\nCallback: `message` is the worker's message on success; on error `message` is `Error` and `error` is set. If the worker returned nothing, the callback error is `Error in fetching DO details !`.\n\nHandler: `APIServlet.java` → `AppAPI.appGetSODetailUsingPOIdRequest`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetSODetailUsingPOIdRequest"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SODetailAsyncRequest"
+              },
+              "example": {
+                "requestURL": "https://client.example.com/erp/callback",
+                "uniqueId": "REQ-1002",
+                "dcBook": "DC",
+                "firmName": "Acme Textiles",
+                "selectedSORowId": "5521",
+                "selectedSODesign": "SO-12@@Cotton Satin 60@@Red@@120.5",
+                "godownName": "Main Godown"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thread started, or the body could not be parsed. Both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AcceptedResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ParseErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "accepted": {
+                    "summary": "Thread started",
+                    "value": {
+                      "message": "Success",
+                      "data": "Success"
+                    }
+                  },
+                  "badBody": {
+                    "summary": "Empty or invalid JSON body",
+                    "value": {
+                      "message": "Error",
+                      "error": "A JSONObject text must begin with '{' at character 0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "callbacks": {
+          "resultCallback": {
+            "{$request.body#/requestURL}": {
+              "post": {
+                "summary": "Result delivered to requestURL",
+                "description": "Sent once by the background thread when processing finishes.",
+                "requestBody": {
+                  "required": true,
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/SODetailCallback"
+                      },
+                      "examples": {
+                        "success": {
+                          "summary": "Row and stock found",
+                          "value": {
+                            "uniqueId": "REQ-1002",
+                            "message": "Successfully get remaining SO items using PO Id for challan.",
+                            "data": {
+                              "TakaDetails": [
+                                {
+                                  "taka_no": "T-1001",
+                                  "meter": "52.50",
+                                  "lot_no": "L-7",
+                                  "grade": "A"
+                                },
+                                {
+                                  "taka_no": "T-1002",
+                                  "meter": "48.00",
+                                  "lot_no": "L-7",
+                                  "grade": "A"
+                                }
+                              ],
+                              "SODetails": [
+                                {
+                                  "id": "5521",
+                                  "rowid": "5521",
+                                  "ref_acc": "3301",
+                                  "poid": "12",
+                                  "vbookid": "44",
+                                  "bookname": "SO",
+                                  "oqty": "500.0",
+                                  "rcvdqty": "379.5",
+                                  "balqty": "120.5",
+                                  "rate": "85.00",
+                                  "p1": "17",
+                                  "category_godown_id": "3",
+                                  "poDate": "02/12/2026",
+                                  "voucher_id": "90812",
+                                  "tags": "",
+                                  "availableStock": "100.500",
+                                  "categoryGodownName": "Greige"
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "error": {
+                          "summary": "No stock",
+                          "value": {
+                            "uniqueId": "REQ-1002",
+                            "message": "Error",
+                            "error": "Taka stock is not availble for the selected design !"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "responses": {
+                  "200": {
+                    "description": "Any response is accepted; the server only logs the status and body."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Sales & Dispatch"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SODetailAsyncRequest": {
+        "type": "object",
+        "description": "All fields read with `getString(...).trim()`; numbers are accepted and converted to text.",
+        "properties": {
+          "requestURL": {
+            "type": "string",
+            "format": "uri",
+            "description": "HTTPS URL that receives the callback."
+          },
+          "uniqueId": {
+            "type": "string",
+            "description": "Correlation id echoed in the callback."
+          },
+          "dcBook": {
+            "type": "string",
+            "description": "Delivery-challan voucher book name in the firm."
+          },
+          "firmName": {
+            "type": "string",
+            "description": "Exact firm name."
+          },
+          "selectedSORowId": {
+            "type": "string",
+            "description": "SO voucher row id."
+          },
+          "selectedSODesign": {
+            "type": "string",
+            "description": "`<SO book name>-<SO serial no>@@<design name>[@@...]`."
+          },
+          "godownName": {
+            "type": "string",
+            "description": "Godown name in the firm."
+          }
+        },
+        "required": [
+          "requestURL",
+          "uniqueId",
+          "dcBook",
+          "firmName",
+          "selectedSORowId",
+          "selectedSODesign",
+          "godownName"
+        ]
+      },
+      "AcceptedResponse": {
+        "type": "object",
+        "description": "Immediate acknowledgement. The real result is POSTed later to `requestURL` (see callbacks).",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "ParseErrorResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "description": "JSON parser message."
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      },
+      "SODetailCallback": {
+        "type": "object",
+        "properties": {
+          "uniqueId": {
+            "type": "string",
+            "description": "Omitted if it was not read."
+          },
+          "message": {
+            "type": "string",
+            "description": "`Successfully get remaining SO items using PO Id for challan.` or `Error`."
+          },
+          "data": {
+            "$ref": "#/components/schemas/SODetailData"
+          },
+          "error": {
+            "type": "string",
+            "description": "Present on failure. Same texts as `appGetSODetailUsingPOId`."
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "SODetailData": {
+        "type": "object",
+        "properties": {
+          "TakaDetails": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Taka"
+            },
+            "description": "Matching takas in stock. Takas with the same `taka_no` collapse to one entry."
+          },
+          "SODetails": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SORow"
+            },
+            "description": "Always exactly one element: the selected SO row."
+          }
+        },
+        "required": [
+          "TakaDetails",
+          "SODetails"
+        ]
+      },
+      "Taka": {
+        "type": "object",
+        "properties": {
+          "taka_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Meters in the taka, as stored."
+          },
+          "lot_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grade": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SORow": {
+        "type": "object",
+        "description": "One SO row as built by `FirmServiceImpl.getSOdetailUsingPOid`, plus `availableStock` and `categoryGodownName`. All values are strings (or null); keys with no value in the database may be absent.",
+        "properties": {
+          "id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO voucher row id."
+          },
+          "rowid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO voucher row id (same as `id`)."
+          },
+          "ref_acc": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Item ledger id (SO row `ref_acc`)."
+          },
+          "broker_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO broker property."
+          },
+          "salesman": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO salesman property."
+          },
+          "masterType": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Master type of the item."
+          },
+          "balqty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Balance quantity (negative values clamped to 0)."
+          },
+          "category_godown_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Category godown id from the SO row."
+          },
+          "p1": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Property p1 (color) id."
+          },
+          "p2": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Property p2 (grade) id."
+          },
+          "p3": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Property p3 (band) id."
+          },
+          "p4": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Property p4 id."
+          },
+          "p5": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Property p5 id."
+          },
+          "sec_balqty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secondary-unit balance quantity."
+          },
+          "created_from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Item `created_from` code."
+          },
+          "itemdiscount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row item discount."
+          },
+          "sgst": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row SGST."
+          },
+          "cgst": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row CGST."
+          },
+          "igst": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row IGST."
+          },
+          "billedToLedgerId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Billed-to ledger id from the SO."
+          },
+          "remarks": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row remarks."
+          },
+          "oqty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ordered quantity."
+          },
+          "rcvdqty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Quantity already dispatched."
+          },
+          "rate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row rate."
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Row amount."
+          },
+          "poid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO serial number."
+          },
+          "vbookid": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO voucher book id."
+          },
+          "VRemark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Voucher remark."
+          },
+          "PaymentDueTermsName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Payment due terms name."
+          },
+          "PaymentDueTermsValue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Payment due terms value."
+          },
+          "sec_oqty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secondary-unit ordered quantity."
+          },
+          "sec_rcvdqty": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secondary-unit dispatched quantity."
+          },
+          "sec_unitId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secondary unit id."
+          },
+          "sec_rate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secondary-unit rate."
+          },
+          "isPrimaryUnit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`true`/`false` text."
+          },
+          "sec_CancelQuantity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Secondary-unit cancelled quantity."
+          },
+          "bookname": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO voucher book name."
+          },
+          "bookshortcode": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO voucher book short code."
+          },
+          "itemtax": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Item tax."
+          },
+          "poDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO date, `dd/MM/yyyy`."
+          },
+          "voucher_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO voucher id."
+          },
+          "tags": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Comma-separated tag ids, or empty string."
+          },
+          "tag_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Tag reference."
+          },
+          "invoiceChargePerValue": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Invoice charge per value."
+          },
+          "CancelQuantity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cancelled quantity."
+          },
+          "packing_type_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Packing type id."
+          },
+          "packing_unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Packing unit."
+          },
+          "ap": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "SO A/P value."
+          },
+          "availableStock": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Added by this action: total meters of the matching takas, 3 decimals."
+          },
+          "categoryGodownName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Added by this action: category godown name for `category_godown_id`."
+          }
+        },
+        "additionalProperties": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  }
+}

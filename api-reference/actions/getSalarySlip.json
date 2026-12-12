@@ -1,0 +1,198 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getSalarySlip",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getSalarySlip`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Get Salary Slip PDF",
+        "description": "Renders an employee's salary slip for a month to a PDF in the server's public `export/` folder and returns its download URL.\n\nNo authentication: the handler checks no token, header or credential. Anyone who can reach the server can call it. The generated PDF is then downloadable by anyone with the URL, and the file name is predictable.\n\nFirm: `firmId` (looked up in `acc_firm` by id), or `firmName` when `firmId` is absent. Neither → `Invalid firm name!`.\n\nEmployee: by `empCode` in the firm; if not found, by `userMobileNo` matched against **`employee.machine_code`** (not the mobile number column). Neither found → `Employee not found!`.\n\n**Known failure:** the employee name used in the file name is only set by the `userMobileNo` lookup. When the employee is found by `empCode`, building the file name throws a NullPointerException and the response is `{\"message\":\"Error\"}` with no `error` text, so only the `userMobileNo` (machine code) route produces a PDF. When the slip is not computed the error is `Salary Compute Is Pending!` (checked before the file name, so it is still reported for `empCode`).\n\nFile name: `<firm>_<employee>_<MonthName>_<year>.pdf` with spaces removed; `<firm>` is the firm id when `firmId` was sent. The URL is the request URL with `APIServlet` replaced by `export/<file>`, or based on the `domain.name` server property when set.\n\nThe servlet never calls `response.setStatus` for this action, so every outcome, including errors, is HTTP 200; check `message`/`error` in the body.\n\nHandler: `APIServlet.java` → `AppAPI.getSalarySlip` → `EmployeeServiceImpl.getSalarySlipData`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getSalarySlip"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalarySlipRequest"
+              },
+              "example": {
+                "firmId": "12",
+                "userMobileNo": "1045",
+                "month": "11",
+                "year": "2026"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "PDF URL, or an error envelope (still HTTP 200).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SalarySlipResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "PDF generated",
+                    "value": {
+                      "message": "Success",
+                      "data": {
+                        "url": "https://your-erp-host/erp/export/12_RameshPatel_November_2026.pdf"
+                      }
+                    }
+                  },
+                  "pending": {
+                    "summary": "Salary not computed",
+                    "value": {
+                      "error": "Salary Compute Is Pending!",
+                      "message": "Error"
+                    }
+                  },
+                  "empCodeBug": {
+                    "summary": "Found by empCode (NullPointerException)",
+                    "value": {
+                      "message": "Error"
+                    }
+                  },
+                  "noMonth": {
+                    "summary": "month missing",
+                    "value": {
+                      "error": "JSONObject[\"month\"] not found.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "HR - Leave & Payroll"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SalarySlipRequest": {
+        "type": "object",
+        "required": [
+          "month",
+          "year"
+        ],
+        "properties": {
+          "firmId": {
+            "type": "string",
+            "description": "Firm id. Takes precedence over `firmName`."
+          },
+          "firmName": {
+            "type": "string",
+            "description": "Exact `acc_firm.name`, used when `firmId` is absent."
+          },
+          "empCode": {
+            "type": "string",
+            "description": "Employee code. See the known failure above."
+          },
+          "userMobileNo": {
+            "type": "string",
+            "description": "Matched against `employee.machine_code`."
+          },
+          "month": {
+            "type": "string",
+            "description": "Month number 1-12 (integer text; numbers accepted)."
+          },
+          "year": {
+            "type": "string",
+            "description": "Year, e.g. `2026`."
+          }
+        }
+      },
+      "SalarySlipResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "url"
+            ],
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri"
+              }
+            }
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Failure envelope. `error` is the exception text; it is omitted when the exception had no message (for example a NullPointerException).",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text. Omitted when the underlying exception message is null."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

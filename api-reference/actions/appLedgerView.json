@@ -1,0 +1,499 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appLedgerView",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appLedgerView`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Get Ledger Statement",
+        "description": "Returns a ledger statement for a date range: an opening-balance row, one row per transaction, and a closing-balance row.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\n**Body.** All five fields are read with `getString` and are required (missing → error `JSONObject[\"<key>\"] not found.`). Dates are `yyyy-MM-dd`, parsed leniently (out-of-range parts roll over, trailing text is ignored). `ledgerId` is parsed with `Integer.parseInt`.\n\n**Data.** Opening balance from `getopeningForLedger(ledgerId, firmId, …, fromDate, toDate)`; transactions from `getLedgerForLedger` filtered by `ref_acc = ledgerId` and the firm, `fromDate` ≤ date ≤ `toDate`, non-zero amounts, ordered by date. `ledgerName` is not used to find the ledger: it is the label on the opening/closing rows and is passed on for ledger-type detection. A positive balance is shown as credit, otherwise as debit. If there are no transactions and the opening balance is 0, the response is `Data not found !.`.\n\n**Invalid dates** return HTTP 200 with only a `message` (`Invalid Form Date, It must be in YYYY-MM-DD format : <value>` or `Invalid To Date, ...`) and no `error` key, so they look like success.\n\nThe connection (auto-commit off) is never closed.\n\nRead-only.\n\nThe servlet branch never calls `response.setStatus`, so every outcome, including errors, is returned with HTTP 200. Tell success from failure by the presence of `error`.\n\nHandler: `APIServlet.java` → `AppAPI.getLedgerView`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appLedgerView"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LedgerViewRequest"
+              },
+              "example": {
+                "firmName": "Acme Textiles",
+                "ledgerName": "HDFC Bank",
+                "ledgerId": "1201",
+                "fromDate": "2026-04-01",
+                "toDate": "2026-12-12"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Statement, or an error. All are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/LedgerViewSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LedgerViewDateError"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LedgerViewError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Statement",
+                    "value": {
+                      "message": "Successsfully get LedgerView details",
+                      "data": [
+                        {
+                          "ledger": "HDFC Bank",
+                          "ledgergroup": "",
+                          "date": "",
+                          "credit": "0.0",
+                          "debit": "10000.0",
+                          "amount": "10000.0",
+                          "vserial_num": "",
+                          "bookname": "",
+                          "firm": "Acme Textiles",
+                          "remarks": "",
+                          "voucher_id": "",
+                          "serial_num": "",
+                          "voucher_book_id": "",
+                          "type": "",
+                          "reco_date": "",
+                          "cheque_no": "",
+                          "voucher_row_id": "",
+                          "voucher_type": "",
+                          "ref1": "",
+                          "ref2": "",
+                          "ref3": "",
+                          "ref4": "",
+                          "ref5": "",
+                          "ref6": "",
+                          "ref7": "",
+                          "ref8": "",
+                          "ref9": "",
+                          "ref10": "",
+                          "ref11": "",
+                          "ref12": "",
+                          "gst_voucher_no": ""
+                        },
+                        {
+                          "ledger": "HDFC Bank",
+                          "ledgergroup": "Bank Accounts",
+                          "date": "05/04/2026",
+                          "credit": "2500.0",
+                          "debit": "0.0",
+                          "amount": "-7500.0",
+                          "vserial_num": "RV-14",
+                          "bookname": "Receipt",
+                          "firm": "Acme Textiles",
+                          "remarks": "Customer A",
+                          "voucher_id": "90001",
+                          "serial_num": "14",
+                          "voucher_book_id": "51",
+                          "type": "Receipt",
+                          "reco_date": "null",
+                          "cheque_no": null,
+                          "voucher_row_id": "300120",
+                          "voucher_type": "Receipt",
+                          "ref1": null,
+                          "ref2": null,
+                          "ref3": null,
+                          "ref4": null,
+                          "ref5": null,
+                          "ref6": null,
+                          "ref7": null,
+                          "ref8": null,
+                          "ref9": null,
+                          "ref10": null,
+                          "ref11": null,
+                          "ref12": null,
+                          "gst_voucher_no": null
+                        },
+                        {
+                          "ledger": "HDFC Bank",
+                          "ledgergroup": "",
+                          "date": "",
+                          "credit": "0.0",
+                          "debit": "7500.0",
+                          "amount": "7500.0",
+                          "vserial_num": "",
+                          "bookname": "",
+                          "firm": "Acme Textiles",
+                          "remarks": "",
+                          "voucher_id": "",
+                          "serial_num": "",
+                          "voucher_book_id": "",
+                          "type": "",
+                          "reco_date": "",
+                          "cheque_no": "",
+                          "voucher_row_id": "",
+                          "voucher_type": "",
+                          "ref1": "",
+                          "ref2": "",
+                          "ref3": "",
+                          "ref4": "",
+                          "ref5": "",
+                          "ref6": "",
+                          "ref7": "",
+                          "ref8": "",
+                          "ref9": "",
+                          "ref10": "",
+                          "ref11": "",
+                          "ref12": "",
+                          "gst_voucher_no": ""
+                        }
+                      ]
+                    }
+                  },
+                  "badDate": {
+                    "summary": "Invalid date (no error key)",
+                    "value": {
+                      "message": "Invalid Form Date, It must be in YYYY-MM-DD format : 01-04-2026"
+                    }
+                  },
+                  "none": {
+                    "summary": "Nothing in range",
+                    "value": {
+                      "message": "Data not found !.",
+                      "error": "Data not found !."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Accounts & Ledgers"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "LedgerViewRequest": {
+        "type": "object",
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Exact firm name."
+          },
+          "ledgerName": {
+            "type": "string",
+            "description": "Label for the opening/closing rows. Does not select the ledger."
+          },
+          "ledgerId": {
+            "type": "string",
+            "description": "Ledger id, numeric text (numbers accepted). Selects the ledger."
+          },
+          "fromDate": {
+            "type": "string",
+            "format": "date",
+            "description": "Start date, `yyyy-MM-dd`."
+          },
+          "toDate": {
+            "type": "string",
+            "format": "date",
+            "description": "End date, `yyyy-MM-dd`, inclusive."
+          }
+        },
+        "required": [
+          "firmName",
+          "ledgerName",
+          "ledgerId",
+          "fromDate",
+          "toDate"
+        ]
+      },
+      "LedgerRow": {
+        "type": "object",
+        "properties": {
+          "ledger": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Ledger name from the transaction; the request's `ledgerName` on the opening and closing rows."
+          },
+          "ledgergroup": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "credit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Credit amount as Java double text (e.g. `2500.0`)."
+          },
+          "debit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Debit amount as Java double text."
+          },
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Running balance (credit minus debit, signed) on transaction rows; absolute value on the opening and closing rows."
+          },
+          "vserial_num": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bookname": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "firm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remarks": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voucher_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "serial_num": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voucher_book_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reco_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Reconciliation date; the text `null` when there is none."
+          },
+          "cheque_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voucher_row_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "voucher_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref1": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref2": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref3": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref4": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref5": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref6": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref7": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref8": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref9": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref10": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref11": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ref12": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "gst_voucher_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "LedgerViewSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successsfully get LedgerView details"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LedgerRow"
+            },
+            "description": "First element: opening balance. Last element: closing balance. Between: transactions."
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "LedgerViewDateError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Invalid Form Date, It must be in YYYY-MM-DD format : <fromDate>` or `Invalid To Date, It must be in YYYY-MM-DD format : <toDate>`."
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "description": "Date error returned with the success constructor: no `error`, no `data`."
+      },
+      "LedgerViewError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Invalid firm .",
+              "Data not found !.",
+              "System error occure in LedgerView "
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      }
+    }
+  }
+}

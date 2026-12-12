@@ -1,0 +1,221 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appSaveDeliveryChallanVoucher",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appSaveDeliveryChallanVoucher`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Save Delivery Challan Against SO",
+        "description": "Creates a delivery challan against pending sales-order rows, dispatching the listed takas.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\n**Body reading.** Fields are read inside one `try` with an empty `catch`, in the order `firmName`, `voucherBookName`, `userName`, `registeredMobileNumber`, `godown`, `customerPoLedgerId`, `billedTo`, `SODesign`. The first missing required field silently leaves it and every later field null. A null `firmName`, `voucherBookName`, `godown` or `customerPoLedgerId` then fails with a `NullPointerException` (error `Error: <NPE message>`, text depends on the JVM); a null `SODesign` alone gives `Invalid Format of SODesign Details`. Inside `SODesign`, each element's keys are read with `get`, so a missing key fails with `Error: JSONObject[\"<key>\"] not found.`. An empty or invalid JSON body returns `{\"message\":\"Error\",\"error\":<parser message>}`.\n\n**What it saves.** One `Delievery_Challan` voucher dated today (server time), via `FirmServiceImpl.insertVoucher`, which opens its own connection and commits or rolls back on its own. For each `SODesign` entry: the SO row `selectedSORowId` must be pending in SO `<book>-<serial>` (from `selectedSODesign`); every taka in `taka_no` must be in current stock for the design, the SO row's category godown, the given `godown`, the SO row's color (p1) and band (p3). Quantity = sum of the chosen takas' meters; rate = SO row rate (empty rate becomes `0.00` when the `SHOW_RATE_AMOUNT_IN_DC` setting is off); amount = quantity × rate. GST is taken from the item's HSN rate, split into SGST+CGST when the firm state equals the customer's state, otherwise IGST. Each entry adds an item row (credit) and a customer row (debit).\n\nVoucher-level properties are taken from the **last** `SODesign` entry processed: category godown (if it is `Jobwork`, `billedTo` is required and must match a billed-to item name, and the `Auto IJV Book For Inventory` book property may be required), broker (falls back to `Direct`), salesman, consignee (from the SO, or the customer's own address), `group`/`toc`/`tod`. User: `registeredMobileNumber` is matched against `users.CONTACT_NO`, otherwise `userName` against `users.USER_NAME`, both within the firm; one of the two is required. The customer (`customerPoLedgerId`) must exist, have a default address and a state, and must not have status 2 (inactive).\n\n**Side effects.** Inserts the voucher and everything `insertVoucher` writes. After a successful insert, a `voucher_comments` row (`Voucher created `) is written on the handler's own connection, which has auto-commit off and is closed without `commit()`; whether that row persists depends on the connection pool's behaviour on close and could not be determined from the code.\n\n**Inputs whose values are not checked:** `selectedSODesign` must have at least three `@@` parts, but only parts 0 and 1 are used. Nothing checks that the SO belongs to `customerPoLedgerId`. No GST export/SEZ handling applies, because the VAT sale type is read only after the item rows are built.\n\nThis action passes no voucher remark and no item remark (`voucherLevelRemark`/`itemLevelRemark` are not read here; use `appSaveDeliveryChallanVoucherWithDO` for those).\n\nErrors: `message` is always `Error` and `error` carries the text.\n\nThe servlet branch never calls `response.setStatus`, so every outcome, including errors, is returned with HTTP 200. Tell success from failure by the presence of `error`.\n\nHandler: `APIServlet.java` → `AppAPI.appSaveDeliveryChallanVoucher`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appSaveDeliveryChallanVoucher"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DCRequest"
+              },
+              "example": {
+                "firmName": "Acme Textiles",
+                "voucherBookName": "DC",
+                "godown": "Main Godown",
+                "customerPoLedgerId": "3301",
+                "registeredMobileNumber": "9876543210",
+                "SODesign": [
+                  {
+                    "selectedSORowId": "5521",
+                    "selectedSODesign": "SO-12@@Cotton Satin 60@@Red@@120.5",
+                    "taka_no": "T-1001@@P1,T-1002@@P1"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, or an error. Both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DCSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DCError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "saved": {
+                    "summary": "Challan saved",
+                    "value": {
+                      "message": "Serial No :245 has been Successfully Inserted."
+                    }
+                  },
+                  "notInStock": {
+                    "summary": "Taka not in stock",
+                    "value": {
+                      "message": "Error",
+                      "error": "T-1002 taka is not in Stock !"
+                    }
+                  },
+                  "noUser": {
+                    "summary": "No user given",
+                    "value": {
+                      "message": "Error",
+                      "error": "registeredMobileNumber or userName input not provided !!"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Sales & Dispatch"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DCRequest": {
+        "type": "object",
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Exact firm name. Trimmed."
+          },
+          "voucherBookName": {
+            "type": "string",
+            "description": "Delivery-challan voucher book name in the firm. Trimmed."
+          },
+          "godown": {
+            "type": "string",
+            "description": "Godown name in the firm; also the stock filter. Trimmed."
+          },
+          "customerPoLedgerId": {
+            "type": "string",
+            "description": "Customer PO-ledger id, numeric text (parsed with `Integer.parseInt`). Trimmed."
+          },
+          "userName": {
+            "type": "string",
+            "description": "ERP user name (`users.USER_NAME` in the firm). Used only when `registeredMobileNumber` is absent. One of the two is required."
+          },
+          "registeredMobileNumber": {
+            "type": "string",
+            "description": "User's mobile (`users.CONTACT_NO` in the firm). Takes precedence over `userName`."
+          },
+          "billedTo": {
+            "type": "string",
+            "description": "Name of a billed-to (job-work charge) item; required only when the category godown is `Jobwork`, ignored otherwise."
+          },
+          "SODesign": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/SODesignItem"
+            },
+            "description": "Rows to dispatch. Empty array gives `Invalid Format of SODesign Details`."
+          }
+        },
+        "required": [
+          "firmName",
+          "voucherBookName",
+          "godown",
+          "customerPoLedgerId",
+          "SODesign"
+        ],
+        "description": "One of `registeredMobileNumber` or `userName` is also required."
+      },
+      "SODesignItem": {
+        "type": "object",
+        "properties": {
+          "selectedSORowId": {
+            "type": "string",
+            "description": "SO voucher row id. Must be a JSON string (a number causes a `ClassCastException`)."
+          },
+          "selectedSODesign": {
+            "type": "string",
+            "description": "`<SO book name>-<SO serial no>@@<design name>@@<anything>[@@...]`, as returned by the pending-SO list. At least three `@@` parts are required; only the first two are used."
+          },
+          "taka_no": {
+            "type": "string",
+            "description": "Comma-separated `<takaNo>@@<parcelNo>` pairs, e.g. `T-1001@@P1,T-1002@@P1`. A pair without `@@` fails with `ParcelNo is not found for taka no <takaNo>`."
+          }
+        },
+        "required": [
+          "selectedSORowId",
+          "selectedSODesign",
+          "taka_no"
+        ]
+      },
+      "DCSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Serial No :<serial> has been Successfully Inserted.`"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "description": "`data` is null and therefore omitted."
+      },
+      "DCError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "description": "One of: `Invalid Format of SODesign Details`; `Invalid firm :<firmName>`; `Invalid voucher book name : <voucherBookName>`; `Invalid godown name : <godown>`; `Not Defined cost center not found !`; `<mobile> Mobile No. is not register !`; `<userName> userName not found !`; `registeredMobileNumber or userName input not provided !!`; `Customers Details not Found !`; `Customers Address Details not Found !`; `Invalid selected design .<value>`; `Selected SO design is not pending !`; `Taka stock is not availble for the selected design : <design>`; `ParcelNo is not found for taka no <takaNo>`; `<takaNo> taka is not in Stock !`; `Items Details not Found : <design>`; `Invalid Quantity Value is found for item :<design>.it must be non-Zero Positive .`; `Rate is not found for item :<design>`; `Invalid Rate Value is found for item :<design>.it must be Positive Decimal.`; `Invalid or not found Place of supply. !`; `Please select proper jobwork charges in BilledTo.`; `Please select proper jobwork charges in BilledTo : <billedTo>`; `Auto IJV Book For Inventory VoucherBook Setting not found for not Include Job Work Stock In Inventory. `; `<customer> is not Active. Please select Party which is Active.`; `Consignee Customers Details not Found !`; `Consignee address not found !`; `Invalid consignee address, Please Select Valid consignee address !`; `Error: Unable to save Voucher. Please try again.`; `Error: <insertVoucher result>`; `Error: <exception message>`. Also a JSON parser message for an empty/invalid body."
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,397 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "saveGradeUpdateFormDetailsForTakaRequest",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `saveGradeUpdateFormDetailsForTakaRequest`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Save Taka Grade Update (Async Callback)",
+        "description": "Queues a grade update for one MSP taka and reports the result asynchronously to a caller-supplied HTTPS callback URL.\n\n**No authentication.** The servlet and handler check no token or credential; the firm is taken from `firmName` in the body.\n\n**Two phases.** The synchronous phase only checks that the required string fields are present and non-empty and that `defectsDetails` and `refColumnsValue` are JSON arrays, then starts a background thread and immediately returns `{\"message\":\"Success\",\"data\":\"Success\"}`. All real validation and the database work happen in the background thread, and their outcome is only sent to `requestURL` (see Callbacks). A 200 `Success` response therefore does not mean the grade was saved.\n\n**Background work** (`AppAPI.saveGradeUpdateFormDetailsForTaka`): resolves the firm by name and the voucher book by name within the firm; merges all `defectsDetails` objects into one map of defect id → `\"total~c1~c2~c3~c4\"`; requires each value to have exactly 5 `~`-separated integers, `total` non-zero, and `c1*1+c2*2+c3*3+c4*4` either 0 or equal to `total`; computes `faultrate = round(totalPoints / (meter × designWidthInCM/100) × 100)` and looks up the grade whose `From`–`To` range (static lookup `Grade Master`) contains it. Only `Ref*` keys of `refColumnsValue` are kept, and only `Ref1`–`Ref5` are stored.\n\n**Side effects** (one transaction in `MSPServiceImpl.saveGradeUpdateFormForMSP`, rolled back on error): deletes the existing `msp_taka_defects` of `mspTakaId`, inserts one `msp_taka_defects` row per defect id that belongs to the voucher book's `DefectGroupSelection` defect groups (other defect ids are counted in the total but not stored), and sets `grade_id` on `msp_taka` and `msp_taka_movement`. `mspTakaId` is not checked to belong to the firm.\n\n`lotNoTakaNoPartNo` is split on `-` into lot/taka/part only after the commit; if it has fewer than three parts the data is already saved but the callback reports an error.\n\nThe callback is posted with `HttpsURLConnection`; an `http://` `requestURL` causes a ClassCastException in the thread, which is only logged, so no callback is sent.\n\nHandler: `APIServlet.java` → `AppAPI.saveGradeUpdateFormDetailsForTakaRequest`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "saveGradeUpdateFormDetailsForTakaRequest"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GradeUpdateRequest"
+              },
+              "example": {
+                "requestURL": "https://example.com/erp/grade-callback",
+                "uniqueId": "QA-20261212-0007",
+                "firmName": "Demo Textiles",
+                "voucherBookName": "Greige Inspection",
+                "lotNoTakaNoPartNo": "L102-15-1",
+                "customer": "ABC Fabrics",
+                "item": "Poly Georgette 60GSM",
+                "designWidthInCM": "150",
+                "mspTakaId": "88213",
+                "meter": "110.5",
+                "defectsDetails": [
+                  {
+                    "12": "6~2~2~0~0"
+                  },
+                  {
+                    "14": "4~0~0~0~1"
+                  }
+                ],
+                "refColumnsValue": [
+                  {
+                    "Ref1": "Checker A",
+                    "Ref2": "Shift 2"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. `Success` only means the request was queued; the outcome arrives at `requestURL`. Synchronous errors (missing field, invalid JSON body, `defectsDetails`/`refColumnsValue` missing or not an array) return `message: Error`. A missing `item` reports `lotNo parameter not passed!`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AcceptedResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SyncErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "accepted": {
+                    "summary": "Queued for background processing",
+                    "value": {
+                      "message": "Success",
+                      "data": "Success"
+                    }
+                  },
+                  "missingField": {
+                    "summary": "Required field missing or empty",
+                    "value": {
+                      "error": "mspTakaId parameter not passed!",
+                      "message": "Error"
+                    }
+                  },
+                  "missingArray": {
+                    "summary": "defectsDetails missing",
+                    "value": {
+                      "error": "JSONObject[\"defectsDetails\"] not found.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "callbacks": {
+          "gradeResult": {
+            "{$request.body#/requestURL}": {
+              "post": {
+                "summary": "Grade update result",
+                "description": "Sent once by the background thread with `Content-Type: application/json` and no authentication. The server logs the callback's HTTP status but ignores it; there is no retry.",
+                "requestBody": {
+                  "required": true,
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/GradeCallbackSuccess"
+                          },
+                          {
+                            "$ref": "#/components/schemas/GradeCallbackError"
+                          }
+                        ]
+                      },
+                      "examples": {
+                        "success": {
+                          "summary": "Grade saved",
+                          "value": {
+                            "uniqueId": "QA-20261212-0007",
+                            "message": "Success",
+                            "data": {
+                              "mspTakaId": "88213",
+                              "customer": "ABC Fabrics",
+                              "item": "Poly Georgette 60GSM",
+                              "lotNo": "L102",
+                              "takaNo": "15",
+                              "partNo": "1",
+                              "meter": "110.5",
+                              "designWidthInCM": "150",
+                              "totalDefects": 10,
+                              "faultrate": 6,
+                              "grade": "A"
+                            }
+                          }
+                        },
+                        "error": {
+                          "summary": "Validation failed in background",
+                          "value": {
+                            "uniqueId": "QA-20261212-0007",
+                            "message": "Error",
+                            "error": "defectsDetails: Points and TotalPoints do not match!"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "responses": {
+                  "200": {
+                    "description": "Any response is accepted; the body is logged when the status is 200."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Weaving & Production"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "GradeUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "requestURL": {
+            "type": "string",
+            "format": "uri",
+            "description": "HTTPS URL that receives the result as a JSON POST. Must be `https://`; see description."
+          },
+          "uniqueId": {
+            "type": "string",
+            "description": "Caller correlation id, echoed in the callback."
+          },
+          "firmName": {
+            "type": "string",
+            "description": "Firm name (`acc_firm.name`)."
+          },
+          "voucherBookName": {
+            "type": "string",
+            "description": "Voucher book name in the firm; its `DefectGroupSelection` property decides which defects are stored."
+          },
+          "lotNoTakaNoPartNo": {
+            "type": "string",
+            "description": "`lot-taka-part`, split on `-` for the callback. Needs at least two `-`."
+          },
+          "customer": {
+            "type": "string",
+            "description": "Echoed in the callback only; not validated or stored."
+          },
+          "item": {
+            "type": "string",
+            "description": "Echoed in the callback only; not validated or stored."
+          },
+          "designWidthInCM": {
+            "type": "string",
+            "description": "Numeric string (parsed as double in the background). Stored as `design_width`."
+          },
+          "mspTakaId": {
+            "type": "string",
+            "description": "`msp_taka.id`, numeric string."
+          },
+          "meter": {
+            "type": "string",
+            "description": "Numeric string (parsed as double) used in the fault-rate formula."
+          },
+          "defectsDetails": {
+            "type": "array",
+            "description": "Objects whose keys are `greige_defect` ids and whose values are `\"totalPoints~count1~count2~count3~count4\"`. All objects are merged; at least one entry is required (checked in the background).",
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^-?\\d+~-?\\d+~-?\\d+~-?\\d+~-?\\d+$"
+              }
+            }
+          },
+          "refColumnsValue": {
+            "type": "array",
+            "description": "Objects with keys `Ref1`..`Ref5`. Keys not starting with `Ref` are ignored; keys other than `Ref1`–`Ref5` are kept but never stored. May be empty.",
+            "items": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required": [
+          "requestURL",
+          "uniqueId",
+          "firmName",
+          "voucherBookName",
+          "lotNoTakaNoPartNo",
+          "customer",
+          "item",
+          "designWidthInCM",
+          "mspTakaId",
+          "meter",
+          "defectsDetails",
+          "refColumnsValue"
+        ],
+        "description": "All scalar fields are read with `optString(...).length() > 0`, so an empty string counts as missing; non-string JSON values are accepted and converted with `toString()`."
+      },
+      "AcceptedResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "SyncErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "Always `Error` unless stated otherwise.",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "GradeCallbackSuccess": {
+        "type": "object",
+        "properties": {
+          "uniqueId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "mspTakaId": {
+                "type": "string"
+              },
+              "customer": {
+                "type": "string"
+              },
+              "item": {
+                "type": "string"
+              },
+              "lotNo": {
+                "type": "string"
+              },
+              "takaNo": {
+                "type": "string"
+              },
+              "partNo": {
+                "type": "string"
+              },
+              "meter": {
+                "type": "string"
+              },
+              "designWidthInCM": {
+                "type": "string"
+              },
+              "totalDefects": {
+                "type": "integer",
+                "description": "Sum of `totalPoints` of all defects."
+              },
+              "faultrate": {
+                "type": "integer"
+              },
+              "grade": {
+                "type": "string",
+                "description": "Grade name (`static_lookup_master.value`)."
+              }
+            }
+          }
+        },
+        "required": [
+          "uniqueId",
+          "message",
+          "data"
+        ]
+      },
+      "GradeCallbackError": {
+        "type": "object",
+        "properties": {
+          "uniqueId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "uniqueId",
+          "message",
+          "error"
+        ]
+      }
+    }
+  }
+}

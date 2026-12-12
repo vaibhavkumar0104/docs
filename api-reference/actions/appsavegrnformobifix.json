@@ -1,0 +1,179 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appsavegrnformobifix",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appsavegrnformobifix`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create GRN From Purchase Order",
+        "description": "Creates one `Goods_Receipt_Note` voucher against an existing purchase order, receiving every PO line that still has a balance.\n\n**Auth:** inline JWT check: the `Authorization` header must start with `Bearer `; signature and expiry are validated; `companyErpShortCode` gives the firm and `MobileNumber` must match a user (`users.CONTACT_NO`) of that firm. Errors from this check are prefixed twice, e.g. `Error: Error : Token is expired ! `. No permission check.\n\n**Transaction:** the voucher is written by `FirmServiceImpl.insertVoucher`, which opens its own connection and commits or rolls back itself. After a successful insert the handler adds a `Voucher created ` comment through `insertVoucher_commnets` on the handler's own connection, which has auto-commit off and is never committed; whether that comment persists depends on what the connection pool does on close (not verifiable from the code).\n\n**Errors** are returned with HTTP 200 and `message: Error` (one address error uses the error text as `message` too). The success response has no `data`.\n\n**What it does:** finds the voucher whose `<book shortcode>-<serial>` equals `PurchaseOrderNO` in the firm (first row joined to a customer), requires its `TaskID` property, and loads the PO lines with `FirmServiceImpl.getPOdetailUsingPOid` (lines whose ordered minus received quantity is > 0). For each line it adds a GRN row pair with **quantity = the line's ordered quantity (`oqty`), not its balance** (`balqty` is also set to `oqty`), rate and discount from the PO line, GST from the item's HSN code (SGST+CGST when firm state equals supplier state, else IGST). The GRN is dated now, `challanDate` is today, `ref_no` is `challanno`, cost center `Not Defined`, godown = the GRN voucher book's `default_godown`, else the firm godown named `Default`. If a PO line's category godown is `Jobwork` and the `INCLUDE_JOB_WORK_STOCK_IN_INVENTORY` setting is false, the GRN book's `Auto IJV Book For Inventory` property is required.\n\n**Validation gaps:** an unknown voucher book name or missing `Not Defined` cost center is not caught by the handler (lookups return 0; the code checks `< 0`).\n\nHandler: `APIServlet.java` → `AppAPI.savegrnformobifix`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appsavegrnformobifix"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GRNRequest"
+              },
+              "example": {
+                "voucherBookname": "GRN",
+                "PurchaseOrderNO": "PO-204",
+                "challanno": "DC-7781"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SaveSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SaveError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "GRN inserted",
+                    "value": {
+                      "message": "Serial No :311 has been Successfully Inserted."
+                    }
+                  },
+                  "noPO": {
+                    "summary": "PO not found or fully received",
+                    "value": {
+                      "error": "Error: PO details are not available",
+                      "message": "Error"
+                    }
+                  },
+                  "noTask": {
+                    "summary": "PO has no TaskID",
+                    "value": {
+                      "error": "Error: Task ID not found",
+                      "message": "Error"
+                    }
+                  },
+                  "noGodown": {
+                    "summary": "No default godown",
+                    "value": {
+                      "error": "Error: Invalid Godown: null",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Purchase"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The header must start with `Bearer `; otherwise the token is treated as null and validation fails. Signature and `exp` are checked. The token must carry `companyErpShortCode` (firm shortcode) and `MobileNumber`; the user is looked up by `users.CONTACT_NO` within the firm."
+      }
+    },
+    "schemas": {
+      "SaveSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Serial No :<serial> has been Successfully Inserted.`"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "SaveError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "Usually `Error`; see examples."
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "GRNRequest": {
+        "type": "object",
+        "properties": {
+          "voucherBookname": {
+            "type": "string",
+            "description": "GRN voucher book name (type `Goods_Receipt_Note`) in the firm."
+          },
+          "PurchaseOrderNO": {
+            "type": "string",
+            "description": "PO number `<book shortcode>-<serial>`; the PO must have a `TaskID` property."
+          },
+          "challanno": {
+            "type": "string",
+            "description": "Supplier challan number, stored as the GRN `ref_no`."
+          }
+        },
+        "required": [
+          "voucherBookname",
+          "PurchaseOrderNO",
+          "challanno"
+        ]
+      }
+    }
+  }
+}

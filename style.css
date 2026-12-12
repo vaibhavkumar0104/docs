@@ -1,0 +1,28 @@
+/* MobiOfficeHQ app look (tokens from app.mobiofficehq.com: Geist, #7263e1, #eaecf0 / #2b2d31 borders, 6-12px radius) */
+@import url("https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&display=swap");
+
+:root {
+  --hq-border: #eaecf0;
+  --hq-surface: #ffffff;
+  --hq-text: #101828;
+  --hq-text-2: #475467;
+}
+html.dark {
+  --hq-border: #2b2d31;
+  --hq-surface: #17181b;
+  --hq-text: #f1f3f4;
+  --hq-text-2: #b0b8bd;
+}
+
+code, pre, kbd, samp { font-family: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace; }
+
+#content-area { color: var(--hq-text); }
+#content-area p, #content-area li { color: var(--hq-text-2); }
+
+/* cards, code blocks, tables, callouts: HQ card styling */
+.card, pre, table, [class*="callout"] {
+  border-color: var(--hq-border) !important;
+  border-radius: 12px !important;
+}
+.card { background-color: var(--hq-surface); }
+button, input, select { border-radius: 8px; }

@@ -1,0 +1,183 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "deleteLatestPunch",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `deleteLatestPunch`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Delete Latest Punch",
+        "description": "**Deletes** the most recent attendance punch (`employee_attendance_log` row with the latest `Checked_in_out_time`) of one employee.\n\n**No authentication.** The servlet and handler check no token, session or secret; anyone who can reach `/APIServlet` can call this action. Anyone who knows a firm id and an employee's machine code can delete that employee's last punch.\n\nHow it works: the employee is the first `employee` row of `firmId` whose **`machine_code`** equals `mobileNo`. Its newest `employee_attendance_log` row is deleted with a single `DELETE ... WHERE id = ?` on the connection's default auto-commit; there is no explicit transaction. The punch is deleted whatever its date, IN/OUT type or approval state; nothing else (daily attendance, audit log) is updated. `firmId` is not checked against `acc_firm`.\n\nErrors are returned as HTTP 200 with `message: \"Error\"`. The body is read as raw JSON (`readFromJsonObject`); an empty or non-JSON body returns the error envelope, for example `A JSONObject text must begin with '{' at character 0`. Fields read with org.json `getString` (2009 `json.jar`) accept JSON strings or numbers; a JSON `null` is read as the text `\"null\"`. If closing the statement or result set in the handler's `finally` block throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.deleteLatestPunch`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "deleteLatestPunch"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteLatestPunchRequest"
+              },
+              "example": {
+                "firmId": "1",
+                "mobileNo": "9876543210"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. Either the success envelope or the error envelope; see the examples.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/DeleteLatestPunchResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Punch deleted",
+                    "value": {
+                      "message": "Success",
+                      "data": "Deleted Successfully"
+                    }
+                  },
+                  "noFirm": {
+                    "summary": "firmId missing",
+                    "value": {
+                      "error": "Firm not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "noMobile": {
+                    "summary": "mobileNo missing",
+                    "value": {
+                      "error": "Invalid Mobile No.",
+                      "message": "Error"
+                    }
+                  },
+                  "noEmployee": {
+                    "summary": "No employee with that machine_code",
+                    "value": {
+                      "error": "Employee not found",
+                      "message": "Error"
+                    }
+                  },
+                  "noPunch": {
+                    "summary": "Employee has no punches",
+                    "value": {
+                      "error": "Punch not found",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "HR - Attendance"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DeleteLatestPunchRequest": {
+        "type": "object",
+        "properties": {
+          "firmId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Firm id (`employee.firm_id`)."
+          },
+          "mobileNo": {
+            "type": "string",
+            "description": "Employee's `employee.machine_code`."
+          }
+        },
+        "required": [
+          "firmId",
+          "mobileNo"
+        ]
+      },
+      "DeleteLatestPunchResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "enum": [
+              "Deleted Successfully"
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

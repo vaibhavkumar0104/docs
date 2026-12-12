@@ -1,0 +1,277 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "deleteRequisition",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `deleteRequisition`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Delete Requisition",
+        "description": "**No authentication.** The servlet branch and the handler check no token, header or session. Anyone who can reach `/APIServlet` can call it. The firm and acting user are names in the body; no permission string is checked here.\n\nDeletes vouchers identified by voucher book and serial number in the firm. For each element of `vouchers`:\n- `Error: This Requisition is already used.` if the voucher has `materialissue` = true; `Error: Voucher not exist` if there is no such voucher.\n- **The voucher type is not checked**: any voucher in the named book is deleted. The requisition-specific dependency check (TFO inward against the requisition) is run regardless of the actual type.\n- `FirmServiceImpl.deletevoucher` then applies its own checks (user-config restriction on deleting others' vouchers, digital signature, reverse entries), writes the audit trail and deletes; a `Delete Reason` log entry with `reason_for_delete` is written.\n- Each voucher is committed separately; a failure rolls back only that voucher.\n\nAn empty `vouchers` array returns `{\"Response\": []}`. Errors from the delete chain come back prefixed `Error:`. The connection opened by the handler is never closed.\n\nHandler: `APIServlet.java` → `APICreateRequisition.deleteRequisition`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "deleteRequisition"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteRequisitionRequest"
+              },
+              "example": {
+                "firm": "Acme Textiles",
+                "user": "storeuser",
+                "vouchers": [
+                  {
+                    "voucher_book": "Requisition",
+                    "serial_no": 318,
+                    "reason_for_delete": "Raised twice"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The servlet branch never calls `response.setStatus`, so every outcome, success or failure, is HTTP 200; tell them apart by the body. Look at each entry of `Response`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteRequisitionResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Voucher deleted",
+                    "value": {
+                      "Response": [
+                        {
+                          "success": "Serial No : 318 has been Successfully deleted.",
+                          "data": {
+                            "Voucher_book": "Requisition",
+                            "Serial_no": 318
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "notExist": {
+                    "summary": "No voucher with that serial",
+                    "value": {
+                      "Response": [
+                        {
+                          "error": "Error: Voucher not exist",
+                          "voucher": {
+                            "voucher_book": "Requisition",
+                            "serial_no": 999,
+                            "reason_for_delete": "Raised twice"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "blankReason": {
+                    "summary": "reason_for_delete blank",
+                    "value": {
+                      "Response": [
+                        {
+                          "error": "Reason for Delete cannot be blank",
+                          "voucher": {
+                            "voucher_book": "Requisition",
+                            "serial_no": 318,
+                            "reason_for_delete": " "
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "badFirm": {
+                    "summary": "Unknown firm",
+                    "value": {
+                      "Response": [
+                        {
+                          "error": "Invalid firm name",
+                          "data": {
+                            "firm": "Acme",
+                            "user": "storeuser",
+                            "vouchers": []
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Requisition & Material Issue"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DeleteRequisitionRequest": {
+        "type": "object",
+        "properties": {
+          "firm": {
+            "type": "string",
+            "description": "Firm name, exact `acc_firm.name`. Concatenated into SQL."
+          },
+          "user": {
+            "type": "string",
+            "description": "Existing `users.USER_NAME`; recorded as the deleting user. Not firm-scoped."
+          },
+          "vouchers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "voucher_book": {
+                  "type": "string",
+                  "description": "Voucher book name in the firm."
+                },
+                "serial_no": {
+                  "type": "integer",
+                  "description": "Serial number in that book. Read with `getInt`."
+                },
+                "reason_for_delete": {
+                  "type": "string",
+                  "description": "Must not be blank. Written to the delete log."
+                }
+              },
+              "required": [
+                "voucher_book",
+                "serial_no",
+                "reason_for_delete"
+              ]
+            }
+          }
+        },
+        "required": [
+          "firm",
+          "user",
+          "vouchers"
+        ]
+      },
+      "DeleteRequisitionResponse": {
+        "type": "object",
+        "properties": {
+          "Response": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "string",
+                      "description": "`Serial No : <n> has been Successfully deleted.`"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "Voucher_book": {
+                          "type": "string"
+                        },
+                        "Serial_no": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "Voucher_book",
+                        "Serial_no"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "data"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "description": "Why this voucher failed."
+                    },
+                    "voucher": {
+                      "type": "object",
+                      "description": "The voucher object from the request, echoed back."
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "voucher"
+                  ],
+                  "description": "Legacy mode: one voucher failed and was rolled back."
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "data": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "description": "The whole request body echoed back, or `null` if it could not be parsed."
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "data"
+                  ],
+                  "description": "Failure before any voucher was processed (bad body, missing top-level field, unknown firm or user, bad date)."
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "Response"
+        ]
+      }
+    }
+  }
+}

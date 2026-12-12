@@ -1,0 +1,189 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "bulkUploadAttendance",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `bulkUploadAttendance`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Bulk Upload Attendance",
+        "description": "Uploads daily or monthly attendance from a CSV file for the firm in the token, reusing `EmployeeServiceImpl.processCSVdata` (the Attendance Uploader screen's logic).\n\nAuth: Bearer JWT via the shared token helper. No permission is checked. Token problems come from the shared token helper and are returned with HTTP 200 and `message` `Error`: `Error: Authorization header is missing or empty.`, `Error: Token is expired ! `, `Error: Invalid Token, Token is not verified ! `, `Error: Error : <parse error>` (malformed token), `Error: 'companyErpShortCode' parameter is not found in token!`, `Error: 'MobileNumber' parameter is not found in Token!`, `Invalid firm name.`, `<mobile> Mobile No. is not registered!`.\n\nForm fields (`multipart/form-data`): `file` (required), `type` = `Daily` or `Monthly` (case-insensitive, enforced), `date` (`yyyy-MM-dd`, required for Daily) or `month` + `year` (required for Monthly; the date used is `year-month-10`). Dates are parsed leniently, so e.g. month `13` rolls into the next year.\n\nIf HR is locked for that date in the firm: `HR module is locked for the selected period.`\n\nCSV: the first line is a header. Each data line is split on commas (no quoting support; `\"` characters are removed). Column 1 = employee code, column 2 = attendance (blank → `0`), column 3 = PO (blank → `0`), columns 4+ = extra leave columns whose header names are used as leave types (only non-blank cells). For **Daily**, column 2 must be a leave-type shortcode of the firm (e.g. `P`, `A`) and the other columns are ignored; an unknown employee code or shortcode fails the whole upload (`Error : No Employee Code found at line number: N`). For **Monthly**, column 2 is present days, existing monthly attendance of the employees is replaced, and leave columns create leave-adjustment vouchers.\n\n`isComputeSalary` and `isLopWise` are always `false`; the interactive screen's LOP-wise auto-fill of absent employees is not run.\n\nTransaction: everything runs on one connection with auto-commit off; any error rolls back the whole upload. When some Monthly rows are rejected, `processCSVdata` tries to write a rejected-rows CSV using the GWT request context, which does not exist here; the resulting exception has no message and the handler returns the generic text `Some rows in the uploaded file could not be processed ...` (all rows rolled back).\n\n**Response quirks:** success is built with the (message, error, data) constructor, so the success text arrives in `error`. The content type is the servlet default `text/html;charset=UTF-8`. If no DB connection can be obtained, the NullPointerException escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nThe servlet never calls `response.setStatus` for this action, so every outcome, including errors, is HTTP 200; check `message`/`error` in the body.\n\nHandler: `APIServlet.java` → `AppAPI.bulkUploadAttendance` → `EmployeeServiceImpl.processCSVdata`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "bulkUploadAttendance"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkUploadAttendanceRequest"
+              },
+              "example": {
+                "type": "Daily",
+                "date": "2026-12-01",
+                "file": "(binary attendance.csv: emp_code,attendance\\nE001,P\\nE002,A)"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Upload result. Body is JSON but sent as `text/html;charset=UTF-8`. Empty body if the DB connection could not be obtained.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkUploadAttendanceResult"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Uploaded (text is in `error`)",
+                    "value": {
+                      "error": "Attendance uploaded successfully.",
+                      "message": "Success"
+                    }
+                  },
+                  "badType": {
+                    "summary": "Invalid type",
+                    "value": {
+                      "error": "type must be Daily or Monthly.",
+                      "message": "Error"
+                    }
+                  },
+                  "noDate": {
+                    "summary": "Daily without date",
+                    "value": {
+                      "error": "date is required for Daily attendance upload (format yyyy-MM-dd).",
+                      "message": "Error"
+                    }
+                  },
+                  "locked": {
+                    "summary": "HR locked",
+                    "value": {
+                      "error": "HR module is locked for the selected period.",
+                      "message": "Error"
+                    }
+                  },
+                  "badCode": {
+                    "summary": "Unknown employee (Daily)",
+                    "value": {
+                      "error": "Error : No Employee Code found at line number: 3",
+                      "message": "Error"
+                    }
+                  },
+                  "rowsRejected": {
+                    "summary": "Monthly rows rejected",
+                    "value": {
+                      "error": "Some rows in the uploaded file could not be processed (invalid employee code, leave type, or value). Please verify the data and retry.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "HR - Attendance"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it."
+      }
+    },
+    "schemas": {
+      "BulkUploadAttendanceRequest": {
+        "type": "object",
+        "required": [
+          "file",
+          "type"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "CSV file. Part name matched case-insensitively."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "Daily",
+              "Monthly"
+            ],
+            "description": "Case-insensitive; other values are rejected."
+          },
+          "date": {
+            "type": "string",
+            "description": "`yyyy-MM-dd`. Required when `type` is Daily."
+          },
+          "month": {
+            "type": "string",
+            "description": "Month number (1-12). Required when `type` is Monthly."
+          },
+          "year": {
+            "type": "string",
+            "description": "Four-digit year. Required when `type` is Monthly."
+          }
+        }
+      },
+      "BulkUploadAttendanceResult": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "description": "On success `message` is `Success` and `error` carries the success text. On failure `message` is `Error`.",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success",
+              "Error"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

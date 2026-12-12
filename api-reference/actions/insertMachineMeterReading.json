@@ -1,0 +1,188 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "insertMachineMeterReading",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `insertMachineMeterReading`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Record Machine Meter Reading",
+        "description": "**No authentication.** The servlet branch and the handler check no token, header or session. Anyone who can reach `/APIServlet` can call it. The acting user is resolved from the body: `registeredMobileNumber` (matched on `users.CONTACT_NO` within the firm) if non-empty, otherwise `user` (matched on `users.USER_NAME` within the firm); one of the two is required.\n\nInserts one `machine_meter_reading` row dated now for the meter `machineMeterID` of the firm named by `firm`, with `current_reading`, `consumption`, `remark` (NULL if blank) and the user as creator. Committed on its own connection.\n\nConsistency rule: `currentReading - consumption` must **exactly equal** the previous reading (the value `getMachineMeterPreviousReading` returns), otherwise `Reading mismatched. Please refresh the data.` The comparison is an exact floating-point equality, so values with fractional parts can mismatch through rounding. If the previous-reading query fails it yields -1, which also produces a mismatch.\n\nSuccess returns only `message: \"Success\"`; the new row id is not returned.\n\nHandler: `APIServlet.java` → `APIMachineMeterReading.insertMachineMeterReading`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "insertMachineMeterReading"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InsertReadingRequest"
+              },
+              "example": {
+                "firm": "Acme Textiles",
+                "machineMeterID": 14,
+                "currentReading": 48340.5,
+                "consumption": 125,
+                "remark": "Shift A",
+                "registeredMobileNumber": "9825012345"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The servlet branch never calls `response.setStatus`, so every outcome, success or failure, is HTTP 200; tell them apart by the body. Success has only `message: \"Success\"`; failure has `message: \"error\"` and `error`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsertReadingResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Reading saved",
+                    "value": {
+                      "message": "Success"
+                    }
+                  },
+                  "mismatch": {
+                    "summary": "currentReading - consumption differs from the previous reading",
+                    "value": {
+                      "error": "Reading mismatched. Please refresh the data.",
+                      "message": "error"
+                    }
+                  },
+                  "noUser": {
+                    "summary": "Neither user field given",
+                    "value": {
+                      "error": "Invalid username: registeredMobileNumber or userName input not provided!",
+                      "message": "error"
+                    }
+                  },
+                  "missingField": {
+                    "summary": "currentReading absent",
+                    "value": {
+                      "error": "JSONObject[\"currentReading\"] not found.",
+                      "message": "error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Weaving & Production"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "InsertReadingRequest": {
+        "type": "object",
+        "properties": {
+          "firm": {
+            "type": "string",
+            "description": "Firm name, exact `acc_firm.name`. Concatenated into SQL."
+          },
+          "machineMeterID": {
+            "type": "integer",
+            "description": "`machine_meter.id` in the firm. Read with `getInt`."
+          },
+          "currentReading": {
+            "type": "number",
+            "description": "New meter reading. Read with `getDouble` (numeric strings also work)."
+          },
+          "consumption": {
+            "type": "number",
+            "description": "Consumption since the previous reading; must satisfy `currentReading - consumption == previous reading`."
+          },
+          "remark": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "registeredMobileNumber": {
+            "type": "string",
+            "description": "`users.CONTACT_NO` of a user in the firm. Takes precedence over `user` when non-empty."
+          },
+          "user": {
+            "type": "string",
+            "description": "`users.USER_NAME` of a user in the firm. Used when `registeredMobileNumber` is absent or empty."
+          }
+        },
+        "required": [
+          "firm",
+          "machineMeterID",
+          "currentReading",
+          "consumption"
+        ]
+      },
+      "InsertReadingResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "enum": [
+                  "Success"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
+                "description": "Error text (usually the caught exception's message). The key is omitted when that message is null (for example a NullPointerException), because org.json drops null values."
+              },
+              "message": {
+                "type": "string",
+                "description": "`error` on failure.",
+                "enum": [
+                  "error"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

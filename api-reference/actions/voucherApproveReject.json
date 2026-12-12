@@ -1,0 +1,271 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "voucherApproveReject",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `voucherApproveReject`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Approve Or Reject Voucher",
+        "description": "**No authentication and no permission check.** The handler never checks that the acting user holds a `VOUCHERAPPROVE...` permission for the voucher book.\n\nMoves a voucher one step through its approval chain. Two body shapes, chosen by whether the key `isApproved` is present:\n\n- **App mode** (`isApproved` present): the voucher is read from the database by `id` (firm, status, number of approvals, type, book, serial). `isApproved` `true` approves, `false` rejects (case-insensitive; a JSON boolean also works). The acting user is the `users` row of that firm with `CONTACT_NO` = `Mobileno`.\n- **Legacy mode**: `action` (`approve`/`reject`, case-insensitive), `firm`, `user` (a `USER_NAME`), and the voucher's current state **as supplied by the client**: `status_id`, `no_of_approvals`, `voucher_type`, `voucher_book_name`, `serial_number` (normally copied from `getUnapprovedVoucher`).\n\nStatus arithmetic (50 + k = pending at level k, below 50 = rejected, 1 = fully approved): approve takes a status below 50 to `50 + (49 - status)`, otherwise adds 1; if the result is `>= 50 + no_of_approvals` or 0 it becomes 1. Reject fails on status 49 (`This voucher is created by you and cannot be further rejected.`), adds 1 to a status below 50, otherwise sets `99 - status`.\n\nApprove updates only if the voucher's stored status equals the starting status, else `<book> - <serial> Invalid Status. Refresh data.` **Reject has no such check**, and in legacy mode the new status is computed from the client's `status_id`; `voucher_type` is also taken from the client. In legacy mode `no_of_approvals` is client-supplied too, so it decides when an approval becomes final.\n\n**Writes** (one transaction, rolled back on error): `FirmServiceImpl.updateVoucherStatus` (status, log text `Approved by`/`Rejected by`, reject remark, plus type-specific processing inside that method, which is not detailed here) and a `DBLog` entry. The voucher must belong to the firm (`Invalid firm or voucher_id.`).\n\nSurprise: in legacy mode an `action` other than `approve`/`reject` does nothing and the response body is `{}`.\n\nHandler: `APIServlet.java` → `APIVoucherApproval.voucherApproveReject`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "voucherApproveReject"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoucherApproveRejectRequest"
+              },
+              "examples": {
+                "app": {
+                  "summary": "App mode: approve by mobile number",
+                  "value": {
+                    "id": "90211",
+                    "isApproved": "true",
+                    "Mobileno": "9825012345"
+                  }
+                },
+                "legacyReject": {
+                  "summary": "Legacy mode: reject",
+                  "value": {
+                    "action": "reject",
+                    "firm": "Acme Textiles",
+                    "user": "rahul",
+                    "id": 90211,
+                    "status_id": 50,
+                    "no_of_approvals": 2,
+                    "voucher_type": "Purchase_order",
+                    "voucher_book_name": "Purchase Order",
+                    "serial_number": "77",
+                    "reject_remark": "Rate too high"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The servlet branch never calls `response.setStatus`, so every outcome, success or failure, is HTTP 200; tell them apart by the body. Success has only `message`; failure has `error` and `message`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoucherApproveRejectResponse"
+                },
+                "examples": {
+                  "approved": {
+                    "summary": "Approved one level",
+                    "value": {
+                      "message": "Purchase Order - 77 approved successfully."
+                    }
+                  },
+                  "rejected": {
+                    "summary": "Rejected",
+                    "value": {
+                      "message": "Purchase Order - 77 rejected successfully."
+                    }
+                  },
+                  "stale": {
+                    "summary": "Status changed since it was read",
+                    "value": {
+                      "error": "Purchase Order - 77 Invalid Status. Refresh data.",
+                      "message": "error"
+                    }
+                  },
+                  "badMobile": {
+                    "summary": "App mode: mobile not a user of the voucher's firm",
+                    "value": {
+                      "error": "9825012345 Mobile No. is not register !",
+                      "message": "Invalid User "
+                    }
+                  },
+                  "unknownAction": {
+                    "summary": "Legacy mode: action not approve/reject",
+                    "value": {}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Vouchers & Approvals"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "VoucherApproveRejectRequest": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": [
+                  "string",
+                  "integer"
+                ],
+                "description": "Voucher id (`acc_voucher_core.id`)."
+              },
+              "isApproved": {
+                "type": [
+                  "string",
+                  "boolean"
+                ],
+                "description": "`true` approves, `false` rejects (case-insensitive). Any other value fails."
+              },
+              "Mobileno": {
+                "type": "string",
+                "description": "`users.CONTACT_NO` of a user of the voucher's firm."
+              },
+              "reject_remark": {
+                "type": "string",
+                "description": "Required when rejecting."
+              }
+            },
+            "required": [
+              "id",
+              "isApproved",
+              "Mobileno"
+            ],
+            "description": "App mode (`isApproved` present)."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "action": {
+                "type": "string",
+                "description": "`approve` or `reject` (case-insensitive). Other values: nothing happens, body `{}`.",
+                "enum": [
+                  "approve",
+                  "reject"
+                ]
+              },
+              "firm": {
+                "type": "string",
+                "description": "Firm name, exact `acc_firm.name`. Must not be blank. Concatenated into SQL."
+              },
+              "user": {
+                "type": "string",
+                "description": "`users.USER_NAME`. Must not be blank. Not firm-scoped; nothing proves the caller is this user."
+              },
+              "id": {
+                "type": "integer",
+                "description": "Voucher id; must belong to `firm`."
+              },
+              "status_id": {
+                "type": "integer",
+                "description": "Voucher's current status as the client last saw it. Used to compute the new status."
+              },
+              "no_of_approvals": {
+                "type": "integer",
+                "description": "Approval levels of the book, as supplied by the client."
+              },
+              "voucher_type": {
+                "type": "string",
+                "description": "Used in the log text and, on reject, passed to `updateVoucherStatus`."
+              },
+              "voucher_book_name": {
+                "type": "string",
+                "description": "Used only in messages and the log."
+              },
+              "serial_number": {
+                "type": "string",
+                "description": "Used only in messages and the log."
+              },
+              "reject_remark": {
+                "type": "string",
+                "description": "Required when rejecting."
+              }
+            },
+            "required": [
+              "action",
+              "firm",
+              "user",
+              "id",
+              "status_id",
+              "no_of_approvals",
+              "voucher_type",
+              "voucher_book_name",
+              "serial_number"
+            ],
+            "description": "Legacy mode (`isApproved` absent)."
+          }
+        ]
+      },
+      "VoucherApproveRejectResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "description": "`<book> - <serial> approved successfully.` or `<book> - <serial> rejected successfully.`"
+              }
+            },
+            "required": [
+              "message"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
+                "description": "Error text (usually the caught exception's message). The key is omitted when that message is null (for example a NullPointerException), because org.json drops null values."
+              },
+              "message": {
+                "type": "string",
+                "description": "`error`, or `Invalid User ` for an unknown mobile number in app mode.",
+                "enum": [
+                  "error",
+                  "Invalid User "
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          },
+          {
+            "type": "object",
+            "maxProperties": 0,
+            "description": "Legacy mode with an unrecognised `action`."
+          }
+        ]
+      }
+    }
+  }
+}

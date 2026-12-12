@@ -1,0 +1,290 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appcreatemissingpunch",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appcreatemissingpunch`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create Missing Punch",
+        "description": "Records a manual (missing) IN or OUT punch for one employee of the firm in the token.\n\n**Auth:** ERP JWT (`Authorization` header). No permission string is checked: any user whose token is valid can create a punch.\n\n**Order of checks** (the first failure is returned):\n1. All seven body fields must be present and non-blank (values are trimmed). Then `type`, `status` and `isanotherpunchallowed` are checked against their allowed values (case-insensitive), `date` must parse strictly as `dd/MM/yyyy` and `time` strictly as `HH:mm:ss`. These checks run before the token is checked.\n2. The token is validated.\n3. The employee is looked up by **machine code**: `employeePhoneNumber` is compared with `employee.machine_code` in the token's firm. If several employees share that machine code, the last row read is used.\n4. Fails if the HR module is locked for the month of `date` (`lock_unlock_duration_details`, module `HR`).\n5. A salary-generated check is called, but with month and year swapped (see note below), so in practice it does not block.\n6. The punch time is checked against the setting `Modify Last Punches Hrs`: it may not be more than 3 minutes in the future and not older than that many hours. A non-numeric setting value fails with `Invalid setting value found : Modify Last Punches Hrs`.\n7. If `isanotherpunchallowed` is `No`, fails when the employee already has a punch of the same `type` on that date (`Punch already found: HH:mm:ss, ...`).\n\n**Side effects:** inserts one row into `employee_attendance_log_core` (`approve_status` `1` for `Approved`, `50` for `Pending`; `remark` = `reason`; `check_in_out_status` = `type` exactly as sent) and one row into `manual_punch` (`old_time` = the employee's existing in/out time for that date from `employee_check_in_out_temp`, if any). `status` `Pending` is only accepted when the setting `Missing Punch Data Approval` is `true`; otherwise the request fails. Both inserts run in one transaction that is rolled back on any error.\n\nAfter the inserts and **before** the commit, `employee_check_in_out_temp.isedit` is set to 1 for that employee and date on a separate connection. That update is not part of the transaction (it is not rolled back) and its errors are ignored.\n\n**Response shape:** the result is always inside `data` (`status`, `id`, `message`); there is no top-level `message` or `error`. The servlet sets the HTTP status from the handler: 200 on success, 400 on any error. If the rollback itself fails, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.appcreatemissingpunch`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appcreatemissingpunch"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMissingPunchRequest"
+              },
+              "example": {
+                "employeePhoneNumber": "1045",
+                "type": "IN",
+                "date": "15/11/2026",
+                "time": "09:05:00",
+                "reason": "Forgot to punch",
+                "status": "Approved",
+                "isanotherpunchallowed": "No"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Punch created and committed. `data.id` is the new `employee_attendance_log_core` row ID. (Also returned with an empty body in the rare case that the rollback after an error throws.)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingPunchSuccessResponse"
+                },
+                "example": {
+                  "data": {
+                    "status": "Success",
+                    "id": "58213",
+                    "message": "Missing Punch Inserted Successfully. Inserted  58213"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Request failed and the transaction was rolled back. `data.message` is `Error: ` followed by the reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MissingPunchErrorResponse"
+                },
+                "examples": {
+                  "missingField": {
+                    "summary": "A required field is missing or blank",
+                    "value": {
+                      "data": {
+                        "status": "Error",
+                        "id": null,
+                        "message": "Error: reason not available"
+                      }
+                    }
+                  },
+                  "badType": {
+                    "summary": "type is not IN or OUT",
+                    "value": {
+                      "data": {
+                        "status": "Error",
+                        "id": null,
+                        "message": "Error: Invalid type. Allowed values: IN, OUT"
+                      }
+                    }
+                  },
+                  "noEmployee": {
+                    "summary": "No employee with that machine code in the firm",
+                    "value": {
+                      "data": {
+                        "status": "Error",
+                        "id": null,
+                        "message": "Error: No employees found for the provided employee codes and firm ID."
+                      }
+                    }
+                  },
+                  "pendingNotEnabled": {
+                    "summary": "status Pending while approval setting is off",
+                    "value": {
+                      "data": {
+                        "status": "Error",
+                        "id": null,
+                        "message": "Error: Missing Punch Data Approval Setting is not enabled, please enable it first."
+                      }
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "data": {
+                        "status": "Error",
+                        "id": null,
+                        "message": "Error: Error: Authorization header is missing or empty."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "HR - Attendance"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it. The `Bearer ` prefix is optional: the server strips it if present."
+      }
+    },
+    "schemas": {
+      "CreateMissingPunchRequest": {
+        "type": "object",
+        "required": [
+          "employeePhoneNumber",
+          "type",
+          "date",
+          "time",
+          "reason",
+          "status",
+          "isanotherpunchallowed"
+        ],
+        "description": "Every field is read as text and trimmed; a JSON number is accepted and converted to text. Blank values are rejected.",
+        "properties": {
+          "employeePhoneNumber": {
+            "type": "string",
+            "description": "Despite the name, this is matched against the employee's **machine code** (`employee.machine_code`) in the token's firm, not a phone number. Also stored as `emp_machine_code` on the punch."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "IN",
+              "OUT"
+            ],
+            "description": "Punch direction. Checked case-insensitively; stored exactly as sent."
+          },
+          "date": {
+            "type": "string",
+            "description": "Punch date, `dd/MM/yyyy` (strict).",
+            "examples": [
+              "15/11/2026"
+            ]
+          },
+          "time": {
+            "type": "string",
+            "description": "Punch time, `HH:mm:ss` (strict, 24-hour).",
+            "examples": [
+              "09:05:00"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "description": "Stored as the remark on both inserted rows."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Approved",
+              "Pending"
+            ],
+            "description": "Checked case-insensitively. `Approved` creates an approved punch; `Pending` creates one awaiting approval and requires the `Missing Punch Data Approval` setting to be `true`."
+          },
+          "isanotherpunchallowed": {
+            "type": "string",
+            "enum": [
+              "Yes",
+              "No"
+            ],
+            "description": "Checked case-insensitively. `No` rejects the request if a punch of the same type already exists on that date."
+          }
+        }
+      },
+      "MissingPunchSuccessResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "status",
+              "id",
+              "message"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "Success"
+                ]
+              },
+              "id": {
+                "type": "string",
+                "description": "Generated ID of the `employee_attendance_log_core` row, as text."
+              },
+              "message": {
+                "type": "string",
+                "description": "`Missing Punch Inserted Successfully. Inserted  <id>` (two spaces before the ID)."
+              }
+            }
+          }
+        }
+      },
+      "MissingPunchErrorResponse": {
+        "type": "object",
+        "required": [
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "required": [
+              "status",
+              "id",
+              "message"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "Error"
+                ]
+              },
+              "id": {
+                "type": "null",
+                "description": "Always null on error (printed as `null`)."
+              },
+              "message": {
+                "type": "string",
+                "description": "`Error: ` followed by the reason. Token errors read `Error: Error: ...`."
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

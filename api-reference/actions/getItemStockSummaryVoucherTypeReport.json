@@ -1,0 +1,271 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getItemStockSummaryVoucherTypeReport",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getItemStockSummaryVoucherTypeReport`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Get Item Stock Summary by Voucher Type",
+        "description": "Returns an item-wise stock summary for a firm between two dates, with one quantity column per voucher type that moved stock in the period.\n\nNo authentication: the handler checks no token, header or credential. Anyone who can reach the server can call it.\n\n`godown`, when present and not `0`, is a comma-separated list of godown ids that is inserted into the SQL (`mv.godownid In (<godown>)`) **without escaping or validation**.\n\nDates: `fromDate`/`toDate` must parse as `yyyy-MM-dd` (lenient parse), but the original strings are what the query uses.\n\nError replies here use three different shapes (all HTTP 200): an invalid firm gives `message` `Invalid firm .` with `error`; an invalid date gives only a `message`; any query failure inside the report is swallowed and reported as `Data not found !.` (a query that simply finds nothing returns success with empty `data`).\n\nColumns: one key per voucher type (`acc_voucher.type`, e.g. `Purchase`, `Material_Issue_Without_Requisition`) that had non-zero movement. Rows are grouped by item and unit. `id` comes from a voucher id column in the inner query, so it is an arbitrary voucher id of that item, not the item id.\n\nThe handler opens a database connection and never closes it.\n\nThe servlet never calls `response.setStatus` for this action, so every outcome, including errors, is HTTP 200; check `message`/`error` in the body.\n\nHandler: `APIServlet.java` → `AppAPI.getItemStockSummaryVoucherTypeReport` → `ReportServiceImpl.getVoucherwiseItemReport`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getItemStockSummaryVoucherTypeReport"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockSummaryRequest"
+              },
+              "example": {
+                "firmName": "Demo Textiles",
+                "fromDate": "2026-11-01",
+                "toDate": "2026-11-30",
+                "godown": "3"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Report, or an error envelope (still HTTP 200).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/StockSummaryResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StockSummaryError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Report",
+                    "value": {
+                      "message": "Successsfully get ItemStockSummaryVoucherTypeReport details",
+                      "data": {
+                        "data": [
+                          {
+                            "id": "77120",
+                            "item": "Cotton Yarn 40s",
+                            "item_type": "Raw Material",
+                            "ItemGroup": "Yarn",
+                            "commercial_description": "40s combed",
+                            "shortcode": "CY40",
+                            "unitName": "Kg",
+                            "opening": 1200.5,
+                            "Goods_Receipt_Note": 500,
+                            "Material_Issue_Without_Requisition": -300,
+                            "closing": 1400.5
+                          }
+                        ],
+                        "totalMap": {
+                          "Opening": 1200.5,
+                          "Goods_Receipt_Note": 500,
+                          "Material_Issue_Without_Requisition": -300,
+                          "Closing": 1400.5
+                        },
+                        "signMap": {
+                          "Goods_Receipt_Note": "positive",
+                          "Material_Issue_Without_Requisition": "negative"
+                        }
+                      }
+                    }
+                  },
+                  "badFirm": {
+                    "summary": "Unknown firm",
+                    "value": {
+                      "error": "Invalid firm :Demo",
+                      "message": "Invalid firm ."
+                    }
+                  },
+                  "badDate": {
+                    "summary": "Bad date (no error key)",
+                    "value": {
+                      "message": "Invalid Form Date, It must be in  YYYY-MM-DD format : 01/11/2026"
+                    }
+                  },
+                  "queryFailed": {
+                    "summary": "Report query failed",
+                    "value": {
+                      "error": "Data not found !.",
+                      "message": "Data not found !."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Inventory & Stock"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "StockSummaryRequest": {
+        "type": "object",
+        "required": [
+          "firmName",
+          "fromDate",
+          "toDate"
+        ],
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Exact firm name (`acc_firm_core.name`)."
+          },
+          "fromDate": {
+            "type": "string",
+            "description": "`yyyy-MM-dd`."
+          },
+          "toDate": {
+            "type": "string",
+            "description": "`yyyy-MM-dd`."
+          },
+          "godown": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional comma-separated godown ids, or `0` / absent / null for all godowns. Not validated; inserted into SQL as-is."
+          }
+        }
+      },
+      "StockSummaryResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successsfully get ItemStockSummaryVoucherTypeReport details"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "A voucher id (see description), not the item id."
+                    },
+                    "item": {
+                      "type": "string"
+                    },
+                    "item_type": {
+                      "type": "string"
+                    },
+                    "ItemGroup": {
+                      "type": "string"
+                    },
+                    "commercial_description": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "shortcode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "unitName": {
+                      "type": "string"
+                    },
+                    "opening": {
+                      "type": "number"
+                    },
+                    "closing": {
+                      "type": "number"
+                    }
+                  },
+                  "additionalProperties": {
+                    "type": "number",
+                    "description": "Quantity for the voucher type named by the key."
+                  }
+                }
+              },
+              "totalMap": {
+                "type": "object",
+                "description": "`Opening`, one key per voucher type, `Closing`.",
+                "additionalProperties": {
+                  "type": "number"
+                }
+              },
+              "signMap": {
+                "type": "object",
+                "description": "Per voucher type: `negative` if any row value is negative, else `positive`.",
+                "additionalProperties": {
+                  "type": "string",
+                  "enum": [
+                    "positive",
+                    "negative"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "StockSummaryError": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "description": "`error` is absent for the invalid-date replies.",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

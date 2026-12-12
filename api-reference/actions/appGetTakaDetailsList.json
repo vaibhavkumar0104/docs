@@ -1,0 +1,232 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetTakaDetailsList",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetTakaDetailsList`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Taka Stock for Design",
+        "description": "Lists the takas in stock for a design in a category godown and godown, with the total meters.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\nPOST works the same as GET (the servlet treats both the same); parameters are read with `getParameter`.\n\nThe item is looked up by `itemPOLedgerId` (not firm-scoped). Stock is read from `pending_greige_taka_view_not_in_process` with `firm_id`, `design_no` (= `<item shortcode>-<design name>`), `category`, `godown`, `date(Date) <= today`, `color` and `band` all compared for equality. A null filter value is compared with `IS NULL`, not skipped. Here `color` = `p1` (missing or blank becomes null, which matches only takas with **no** color) and `band` is always null, so takas with any band value are never returned.\n\nRead-only.\n\nThe servlet branch never calls `response.setStatus`, so every outcome, including errors, is returned with HTTP 200. Tell success from failure by the presence of `error`.\n\nHandler: `APIServlet.java` → `AppAPI.getTakaDetailsList`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetTakaDetailsList"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "firmName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact firm name."
+          },
+          {
+            "name": "itemPOLedgerId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Item PO-ledger id of the design."
+          },
+          {
+            "name": "categoryGodownName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Category godown name (stock filter `category`). Not validated against `category_godown`."
+          },
+          {
+            "name": "godownName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Godown name (stock filter `godown`). Not validated against `godown`."
+          },
+          {
+            "name": "p1",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Color property id. Omitted or blank filters for takas with no color."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or error; both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TakaListSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TakaListError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Takas",
+                    "value": {
+                      "message": "Successfully get TakaDetails List",
+                      "data": {
+                        "TakaDetails": [
+                          {
+                            "taka_no": "T-1001",
+                            "meter": "52.50",
+                            "lot_no": "L-7",
+                            "grade": "A"
+                          }
+                        ],
+                        "availableStock": "52.500"
+                      }
+                    }
+                  },
+                  "none": {
+                    "summary": "No stock",
+                    "value": {
+                      "message": "Taka stock is not availble for the selected design !",
+                      "error": "Taka stock is not availble for the selected design !"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Inventory & Stock"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "TakaListSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successfully get TakaDetails List"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "TakaDetails": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Taka"
+                },
+                "description": "Takas with the same `taka_no` collapse to one entry."
+              },
+              "availableStock": {
+                "type": "string",
+                "description": "Sum of `meter`, 3 decimals."
+              }
+            },
+            "required": [
+              "TakaDetails",
+              "availableStock"
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "Taka": {
+        "type": "object",
+        "properties": {
+          "taka_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "meter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Meters in the taka, as stored."
+          },
+          "lot_no": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "grade": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "TakaListError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Invalid firm.",
+              "Invalid itemPOLedgerId.",
+              "Invalid categoryGodownName.",
+              "Invalid godownName.",
+              "Invalid Design.",
+              "Taka stock is not availble for the selected design !",
+              "System error occure in getTakaDetailsList "
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      }
+    }
+  }
+}

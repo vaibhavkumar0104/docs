@@ -1,0 +1,224 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appcomputesalary",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appcomputesalary`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Compute Monthly Salary",
+        "description": "Computes and posts salary for the given employees for one month, the same way as the ERP's Compute Salary screen.\n\n**Auth:** inline JWT check: the `Authorization` header must start with `Bearer `; signature and expiry are validated; `companyErpShortCode` gives the firm and `MobileNumber` must match a user (`users.CONTACT_NO`) of that firm; that user is recorded as the creator. Token errors appear as `Error: Error : <reason>`. No permission check.\n\n**What it does:** resolves `Emp code` values to employee ids within the firm (unknown codes are silently skipped; the request fails only if none match), loads salary figures with `SalaryRegister.get_salary` for the month, rejects the request if the HR module is locked for that month (`checkLockUnlockHR`), then calls `EmployeeServiceImpl.InsertJVforHR`. For each employee that inserts a Journal voucher in the `salary<YYYY><MM>` voucher book with serial number = employee id, or **edits the existing one** if salary was already computed for that month; runs loan EMI recovery; and, when the `Auto TDS Calculate On Compute Salary` setting is true, computes TDS. Ledgers such as `ESI Expense`, `PF Payable` are created if missing.\n\n**Transaction:** all of this runs on one connection with auto-commit off; it is committed only when `InsertJVforHR` returns success, otherwise rolled back. If any selected employee already has salary posted for a later month, nothing is computed and the response is `Error: Next Month's Salary is computed, So this month's Salary is not Computed`.\n\n`Month` must be exactly one of `Jan`..`Dec` (case-sensitive); any other value fails with a NumberFormatException message (`Error: null` on Java 8).\n\nHandler: `APIServlet.java` → `AppAPI.computesalary`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appcomputesalary"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComputeSalaryRequest"
+              },
+              "example": {
+                "Month": "Nov",
+                "Year": "2026",
+                "Employee Details": [
+                  {
+                    "Emp code": "E104"
+                  },
+                  {
+                    "Emp code": "E117"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Salary computed",
+                    "value": {
+                      "message": "Salary computed successfully"
+                    }
+                  },
+                  "locked": {
+                    "summary": "HR period locked",
+                    "value": {
+                      "error": "Error: HR module is locked for selected period. You can't compute salary for this month.",
+                      "message": "Error"
+                    }
+                  },
+                  "noEmployees": {
+                    "summary": "No employee code matched",
+                    "value": {
+                      "error": "Error: Employee details not available in our system",
+                      "message": "Error"
+                    }
+                  },
+                  "nextMonth": {
+                    "summary": "Later month already computed",
+                    "value": {
+                      "error": "Error: Next Month's Salary is computed, So this month's Salary is not Computed",
+                      "message": "Error"
+                    }
+                  },
+                  "expired": {
+                    "summary": "Token expired",
+                    "value": {
+                      "error": "Error: Error : Token is expired ! ",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "HR - Leave & Payroll"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The header must start with `Bearer `; otherwise the token is treated as null and validation fails. Signature and `exp` are checked. The token must carry `companyErpShortCode` (firm shortcode) and `MobileNumber`; the user is looked up by `users.CONTACT_NO` within the firm."
+      }
+    },
+    "schemas": {
+      "SuccessResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Salary computed successfully"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "Always `Error` unless stated otherwise.",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "ComputeSalaryRequest": {
+        "type": "object",
+        "properties": {
+          "Month": {
+            "type": "string",
+            "enum": [
+              "Jan",
+              "Feb",
+              "Mar",
+              "Apr",
+              "May",
+              "Jun",
+              "Jul",
+              "Aug",
+              "Sep",
+              "Oct",
+              "Nov",
+              "Dec"
+            ],
+            "description": "Case-sensitive three-letter month."
+          },
+          "Year": {
+            "type": "string",
+            "description": "Four-digit year; any JSON value is read as a string and parsed as an integer."
+          },
+          "Employee Details": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "Emp code": {
+                  "type": "string",
+                  "description": "`employee.emp_code` in the firm."
+                }
+              },
+              "required": [
+                "Emp code"
+              ]
+            }
+          }
+        },
+        "required": [
+          "Month",
+          "Year",
+          "Employee Details"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "bulkUploadEmployee",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `bulkUploadEmployee`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Bulk Upload Employees",
+        "description": "Creates employees from an Excel file by running the server-side `Employee` bulk uploader (`PatchRun.patchClassCall(\"Employee\", ...)` → `EmployeeUpload`). A detailed report is e-mailed; the HTTP response does not contain per-row results.\n\nAuth: Bearer JWT via the shared token helper. No permission is checked. Token problems come from the shared token helper and are returned with HTTP 200 and `message` `Error`: `Error: Authorization header is missing or empty.`, `Error: Token is expired ! `, `Error: Invalid Token, Token is not verified ! `, `Error: Error : <parse error>` (malformed token), `Error: 'companyErpShortCode' parameter is not found in token!`, `Error: 'MobileNumber' parameter is not found in Token!`, `Invalid firm name.`, `<mobile> Mobile No. is not registered!`.\n\nThe request must be `multipart/form-data` with a `file` part; `email` is optional and defaults to the token user's registered e-mail.\n\nWhat happens:\n1. The file is written to the server's `import/` folder under its original file name (directory part stripped), overwriting any file of the same name.\n2. The uploader thread is started and the request **waits for it** (`join`). The thread sleeps 10 seconds before starting, so every call takes at least ~10 s.\n3. Only `.xlsx` and `.xls` names are read (first sheet, first row treated as header). Any other extension: the file is deleted, the report says `The specified file is not Excel file`, and the API still answers success.\n4. Each row's firm is taken from column 2 of the sheet (matched against `acc_firm.name`), **not** from the token, so rows can create employees in any firm.\n5. Rows are inserted on one connection and committed together; on an exception the uploader rolls back and e-mails the exception.\n\nSheet columns (0-based): 0 status, 1 firm, 2 emp_code, 3 machine_code, 4 title, 5 first_name, 6 father_name, 7 last_name, 8 gender, 9 shift, 10 weekly_off, 11 department, 12 designation, 13 doj, 14 daily_wages, 15 salary, 16 salary_structure, 17 pf_applicable, 18 pf_no, 19 pf_deduction_limit, 20 esi_applicable, 21 esi_no, 22 esi_upper_limit, 23 mode_of_payment, 24 acc_name, 25 bank_name, 26 ifsc, 27 acc_no, 28 address, ... up to 94 salary_type (the full list is `EmployeeUpload.getFieldMap`). Numeric date cells in columns 13, 31, 49, 56, 57, 64 are converted to `dd/MM/yyyy`.\n\n**Response quirks:** on success the server builds `ResponseWrapperDTO(\"Success\", text, null)`, which is the (message, error, data) constructor, so the success text arrives in the `error` key. Because `EmployeeUpload.setInputs` always returns null, row failures and uploader exceptions are reported only by e-mail; the API returns `Success` once the file is saved. The content type is the servlet default `text/html;charset=UTF-8` even though the body is JSON.\n\nThe servlet never calls `response.setStatus` for this action, so every outcome, including errors, is HTTP 200; check `message`/`error` in the body.\n\nHandler: `APIServlet.java` → `AppAPI.bulkUploadEmployee`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "bulkUploadEmployee"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkUploadEmployeeRequest"
+              },
+              "example": {
+                "file": "(binary employees.xlsx)",
+                "email": "hr@example.com"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Upload accepted, or an error envelope. Body is JSON but sent as `text/html;charset=UTF-8`.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/BulkUploadEmployeeResult"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Processed (text is in `error`)",
+                    "value": {
+                      "error": "Bulk upload processed. Detailed report sent to hr@example.com",
+                      "message": "Success"
+                    }
+                  },
+                  "notMultipart": {
+                    "summary": "Not multipart",
+                    "value": {
+                      "error": "Request must be multipart/form-data with an email field and a file field.",
+                      "message": "Error"
+                    }
+                  },
+                  "noFile": {
+                    "summary": "No file part",
+                    "value": {
+                      "error": "file is required.",
+                      "message": "Error"
+                    }
+                  },
+                  "noEmail": {
+                    "summary": "No email anywhere",
+                    "value": {
+                      "error": "email is required (no registered email found for this user).",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "No Authorization header",
+                    "value": {
+                      "error": "Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "HR - Employees"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it."
+      }
+    },
+    "schemas": {
+      "BulkUploadEmployeeRequest": {
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "Excel workbook (`.xlsx` or `.xls`). Part name matched case-insensitively."
+          },
+          "email": {
+            "type": "string",
+            "description": "Where the report is sent. Trimmed. Defaults to the token user's e-mail; error if neither exists."
+          }
+        }
+      },
+      "BulkUploadEmployeeResult": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "description": "On success `message` is `Success` and `error` carries the success text. On failure `message` is `Error` and `error` the reason (omitted if the exception had no message).",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success",
+              "Error"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

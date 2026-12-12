@@ -1,0 +1,314 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appSaveDeliveryChallanVoucherWithDO",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appSaveDeliveryChallanVoucherWithDO`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Save Delivery Challan With Dispatch Order (Async Callback)",
+        "description": "Asynchronous delivery-challan save that also records a dispatch-order row per item and accepts voucher and item remarks. Result delivered to `requestURL`.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\n**Asynchronous.** The handler copies the inputs, starts a background thread and returns at once with `{\"message\":\"Success\",\"data\":\"Success\"}`. That acknowledgement means only that the thread was started; it is returned even when required inputs are missing or invalid. The thread does the work and then POSTs the result as JSON (`Content-Type: application/json`) to `requestURL`, with no authentication header. The connection is cast to `HttpsURLConnection`, so `requestURL` must be an `https://` URL: with an `http://` URL (or a missing/invalid one) the cast or URL parse fails, the exception is printed in the server log, and no callback is sent. The callback's HTTP response is only logged; there is no retry.\n\nAn empty or invalid JSON body fails immediately with `{\"message\":\"Error\",\"error\":<parser message>}` and starts no thread.\n\n**Body reading.** Fields are read inside one `try` with an empty `catch`, in the order `requestURL`, `uniqueId`, `firmName`, `voucherBookName`, `godown`, `customerPoLedgerId`, `billedTo`, `voucherLevelRemark`, `userName`, `registeredMobileNumber`, `SODesign`. The first missing required field silently leaves it and every later field null. A null `firmName`, `voucherBookName`, `godown` or `customerPoLedgerId` then fails with a `NullPointerException` (error `Error: <NPE message>`, text depends on the JVM); a null `SODesign` alone gives `Invalid Format of SODesign Details`. Inside `SODesign`, each element's keys are read with `get`, so a missing key fails with `Error: JSONObject[\"<key>\"] not found.`. These errors appear only in the callback.\n\n**What it saves.** One `Delievery_Challan` voucher dated today (server time), via `FirmServiceImpl.insertVoucher`, which opens its own connection and commits or rolls back on its own. For each `SODesign` entry: the SO row `selectedSORowId` must be pending in SO `<book>-<serial>` (from `selectedSODesign`); every taka in `taka_no` must be in current stock for the design, the SO row's category godown, the given `godown`, the SO row's color (p1) and band (p3). Quantity = sum of the chosen takas' meters; rate = SO row rate (empty rate becomes `0.00` when the `SHOW_RATE_AMOUNT_IN_DC` setting is off); amount = quantity × rate. GST is taken from the item's HSN rate, split into SGST+CGST when the firm state equals the customer's state, otherwise IGST. Each entry adds an item row (credit) and a customer row (debit).\n\nVoucher-level properties are taken from the **last** `SODesign` entry processed: category godown (if it is `Jobwork`, `billedTo` is required and must match a billed-to item name, and the `Auto IJV Book For Inventory` book property may be required), broker (falls back to `Direct`), salesman, consignee (from the SO, or the customer's own address), `group`/`toc`/`tod`. User: `registeredMobileNumber` is matched against `users.CONTACT_NO`, otherwise `userName` against `users.USER_NAME`, both within the firm; one of the two is required. The customer (`customerPoLedgerId`) must exist, have a default address and a state, and must not have status 2 (inactive).\n\n**Side effects.** Inserts the voucher and everything `insertVoucher` writes. After a successful insert, a `voucher_comments` row (`Voucher created `) is written on the handler's own connection, which has auto-commit off and is closed without `commit()`; whether that row persists depends on the connection pool's behaviour on close and could not be determined from the code.\n\n**Inputs whose values are not checked:** `selectedSODesign` must have at least three `@@` parts, but only parts 0 and 1 are used. Nothing checks that the SO belongs to `customerPoLedgerId`. No GST export/SEZ handling applies, because the VAT sale type is read only after the item rows are built.\n\nDifferences from `appSaveDeliveryChallanVoucher`: `selectedDORowId` is stored on each item row as `dorowid` (it is not checked against any dispatch order, and SO rows are still looked up with the normal pending-SO query, not the dispatch-order one); `voucherLevelRemark` becomes the voucher remark; `itemLevelRemark` becomes the row remark. Error results carry `message` = `error` = the same text in the worker, but the callback overwrites `message` with `Error`.\n\nCallback: on success `message` is `Serial No :<serial> has been Successfully Inserted.`; on error `message` is `Error` and `error` is set. If the worker threw, the callback error is `Error in Saving DC Voucher !`.\n\nHandler: `APIServlet.java` → `AppAPI.appSaveDeliveryChallanVoucherWithDO → AppAPI.appSaveDeliveryChallanVoucherWithDO2`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appSaveDeliveryChallanVoucherWithDO"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DCWithDORequest"
+              },
+              "example": {
+                "requestURL": "https://client.example.com/erp/callback",
+                "uniqueId": "REQ-2001",
+                "firmName": "Acme Textiles",
+                "voucherBookName": "DC",
+                "godown": "Main Godown",
+                "customerPoLedgerId": "3301",
+                "registeredMobileNumber": "9876543210",
+                "SODesign": [
+                  {
+                    "selectedDORowId": "880",
+                    "selectedSORowId": "5521",
+                    "selectedSODesign": "SO-12@@Cotton Satin 60@@Red@@120.5",
+                    "taka_no": "T-1001@@P1,T-1002@@P1",
+                    "itemLevelRemark": "Urgent"
+                  }
+                ],
+                "voucherLevelRemark": "Dispatch against DO 7"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Thread started, or the body could not be parsed. Both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AcceptedResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ParseErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "accepted": {
+                    "summary": "Thread started",
+                    "value": {
+                      "message": "Success",
+                      "data": "Success"
+                    }
+                  },
+                  "badBody": {
+                    "summary": "Empty or invalid JSON body",
+                    "value": {
+                      "message": "Error",
+                      "error": "A JSONObject text must begin with '{' at character 0"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "callbacks": {
+          "resultCallback": {
+            "{$request.body#/requestURL}": {
+              "post": {
+                "summary": "Result delivered to requestURL",
+                "description": "Sent once by the background thread when processing finishes.",
+                "requestBody": {
+                  "required": true,
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/DCCallback"
+                      },
+                      "examples": {
+                        "saved": {
+                          "summary": "Challan saved",
+                          "value": {
+                            "uniqueId": "REQ-2001",
+                            "message": "Serial No :246 has been Successfully Inserted."
+                          }
+                        },
+                        "error": {
+                          "summary": "Validation failed",
+                          "value": {
+                            "uniqueId": "REQ-2001",
+                            "message": "Error",
+                            "error": "T-1002 taka is not in Stock !"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "responses": {
+                  "200": {
+                    "description": "Any response is accepted; the server only logs the status and body."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Sales & Dispatch"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "DCWithDORequest": {
+        "type": "object",
+        "properties": {
+          "requestURL": {
+            "type": "string",
+            "format": "uri",
+            "description": "HTTPS URL that receives the callback. Trimmed."
+          },
+          "uniqueId": {
+            "type": "string",
+            "description": "Correlation id echoed in the callback. Trimmed."
+          },
+          "firmName": {
+            "type": "string",
+            "description": "Exact firm name. Trimmed."
+          },
+          "voucherBookName": {
+            "type": "string",
+            "description": "Delivery-challan voucher book name in the firm. Trimmed."
+          },
+          "godown": {
+            "type": "string",
+            "description": "Godown name in the firm; also the stock filter. Trimmed."
+          },
+          "customerPoLedgerId": {
+            "type": "string",
+            "description": "Customer PO-ledger id, numeric text (parsed with `Integer.parseInt`). Trimmed."
+          },
+          "userName": {
+            "type": "string",
+            "description": "ERP user name (`users.USER_NAME` in the firm). Used only when `registeredMobileNumber` is absent. One of the two is required."
+          },
+          "registeredMobileNumber": {
+            "type": "string",
+            "description": "User's mobile (`users.CONTACT_NO` in the firm). Takes precedence over `userName`."
+          },
+          "billedTo": {
+            "type": "string",
+            "description": "Name of a billed-to (job-work charge) item; required only when the category godown is `Jobwork`, ignored otherwise."
+          },
+          "voucherLevelRemark": {
+            "type": "string",
+            "description": "Voucher remark. Optional."
+          },
+          "SODesign": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/SODesignWithDOItem"
+            }
+          }
+        },
+        "required": [
+          "requestURL",
+          "uniqueId",
+          "firmName",
+          "voucherBookName",
+          "godown",
+          "customerPoLedgerId",
+          "SODesign"
+        ],
+        "description": "One of `registeredMobileNumber` or `userName` is also required."
+      },
+      "SODesignWithDOItem": {
+        "type": "object",
+        "properties": {
+          "selectedDORowId": {
+            "type": "string",
+            "description": "Dispatch-order row id. Stored on the item row as `dorowid`; not validated. The key is read with `get`, so it must be present (a missing key fails the request); a JSON `null` value is not allowed either (cast to String fails)."
+          },
+          "selectedSORowId": {
+            "type": "string",
+            "description": "SO voucher row id. Must be a JSON string (a number causes a `ClassCastException`)."
+          },
+          "selectedSODesign": {
+            "type": "string",
+            "description": "`<SO book name>-<SO serial no>@@<design name>@@<anything>[@@...]`, as returned by the pending-SO list. At least three `@@` parts are required; only the first two are used."
+          },
+          "taka_no": {
+            "type": "string",
+            "description": "Comma-separated `<takaNo>@@<parcelNo>` pairs, e.g. `T-1001@@P1,T-1002@@P1`. A pair without `@@` fails with `ParcelNo is not found for taka no <takaNo>`."
+          },
+          "itemLevelRemark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Item-row remark (`lremark`) on both the item and customer rows. Optional; null is treated as absent."
+          }
+        },
+        "required": [
+          "selectedDORowId",
+          "selectedSORowId",
+          "selectedSODesign",
+          "taka_no"
+        ]
+      },
+      "AcceptedResponse": {
+        "type": "object",
+        "description": "Immediate acknowledgement. The real result is POSTed later to `requestURL` (see callbacks).",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "ParseErrorResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      },
+      "DCCallback": {
+        "type": "object",
+        "properties": {
+          "uniqueId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "description": "One of: `Invalid Format of SODesign Details`; `Invalid firm :<firmName>`; `Invalid voucher book name : <voucherBookName>`; `Invalid godown name : <godown>`; `Not Defined cost center not found !`; `<mobile> Mobile No. is not register !`; `<userName> userName not found !`; `registeredMobileNumber or userName input not provided !!`; `Customers Details not Found !`; `Customers Address Details not Found !`; `Invalid selected design .<value>`; `Selected SO design is not pending !`; `Taka stock is not availble for the selected design : <design>`; `ParcelNo is not found for taka no <takaNo>`; `<takaNo> taka is not in Stock !`; `Items Details not Found : <design>`; `Invalid Quantity Value is found for item :<design>.it must be non-Zero Positive .`; `Rate is not found for item :<design>`; `Invalid Rate Value is found for item :<design>.it must be Positive Decimal.`; `Invalid or not found Place of supply. !`; `Please select proper jobwork charges in BilledTo.`; `Please select proper jobwork charges in BilledTo : <billedTo>`; `Auto IJV Book For Inventory VoucherBook Setting not found for not Include Job Work Stock In Inventory. `; `<customer> is not Active. Please select Party which is Active.`; `Consignee Customers Details not Found !`; `Consignee address not found !`; `Invalid consignee address, Please Select Valid consignee address !`; `Error: Unable to save Voucher. Please try again.`; `Error: <insertVoucher result>`; `Error: <exception message>`. Or `Error in Saving DC Voucher !`."
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,178 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appsaveindent",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appsaveindent`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create Indent",
+        "description": "Creates one `Indent` voucher with a single item row in the token's firm.\n\n**Auth:** inline JWT check: the `Authorization` header must start with `Bearer `; signature and expiry are validated; `companyErpShortCode` gives the firm and `MobileNumber` must match a user (`users.CONTACT_NO`) of that firm. Errors from this check are prefixed twice, e.g. `Error: Error : Token is expired ! `. No permission check.\n\n**Transaction:** the voucher is written by `FirmServiceImpl.insertVoucher`, which opens its own connection and commits or rolls back itself. After a successful insert the handler adds a `Voucher created ` comment through `insertVoucher_commnets` on the handler's own connection, which has auto-commit off and is never committed; whether that comment persists depends on what the connection pool does on close (not verifiable from the code).\n\n**Errors** are returned with HTTP 200 and `message: Error` (one address error uses the error text as `message` too). The success response has no `data`.\n\n**What it does:** looks up the item by exact name among all items of the firm (any status), uses its `po_ledger_id` and primary unit, and inserts an indent dated now, cost center `Not Defined`, with the given quantity and the `TaskID` property set to `taskid`. No rate is stored.\n\n**Validation gaps:** an unknown voucher book name or missing `Not Defined` cost center is not caught by the handler (lookups return 0; the code checks `< 0`). The description passed to `insertVoucher` contains `firm :null` because the handler never loads the firm name.\n\nHandler: `APIServlet.java` → `AppAPI.saveindent`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appsaveindent"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IndentRequest"
+              },
+              "example": {
+                "voucherBookname": "Indent",
+                "item": "Bearing 6203",
+                "quantity": "4",
+                "taskid": "T-4471"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SaveSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SaveError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Indent inserted",
+                    "value": {
+                      "message": "Serial No :311 has been Successfully Inserted."
+                    }
+                  },
+                  "noItem": {
+                    "summary": "Unknown item",
+                    "value": {
+                      "error": "Error:  Item:Bearing 6204 not available",
+                      "message": "Error"
+                    }
+                  },
+                  "noTask": {
+                    "summary": "taskid missing",
+                    "value": {
+                      "error": "Error: Task ID not found",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Purchase"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The header must start with `Bearer `; otherwise the token is treated as null and validation fails. Signature and `exp` are checked. The token must carry `companyErpShortCode` (firm shortcode) and `MobileNumber`; the user is looked up by `users.CONTACT_NO` within the firm."
+      }
+    },
+    "schemas": {
+      "SaveSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Serial No :<serial> has been Successfully Inserted.`"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "SaveError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "Usually `Error`; see examples."
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "IndentRequest": {
+        "type": "object",
+        "properties": {
+          "voucherBookname": {
+            "type": "string",
+            "description": "Indent voucher book name (type `Indent`) in the firm."
+          },
+          "item": {
+            "type": "string",
+            "description": "Exact item name in the firm."
+          },
+          "quantity": {
+            "type": "string",
+            "description": "> 0."
+          },
+          "taskid": {
+            "type": "string",
+            "description": "Stored as the voucher property `TaskID`. Optional in the parser but the request fails with `Error: Task ID not found` without it."
+          }
+        },
+        "required": [
+          "voucherBookname",
+          "item",
+          "quantity",
+          "taskid"
+        ]
+      }
+    }
+  }
+}

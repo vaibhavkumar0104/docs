@@ -1,0 +1,258 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appupdateattendenace",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appupdateattendenace`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Update Monthly Attendance",
+        "description": "Saves day-wise attendance (a leave type per day) for employees of the token's firm for one month.\n\n**Auth:** `AppAPI.validateAndExtractTokenDetails` (JWT in `Authorization`, `Bearer ` prefix optional; firm from `companyErpShortCode`, user from `MobileNumber`). Its messages already start with `Error: `, and the handler prefixes `Error: ` again, e.g. `Error: Error: Authorization header is missing or empty.`. No permission check.\n\n**What it does:** resolves `emp_code` values to employee ids, maps each `status` to a firm `leave_type` by **shortcode**, rejects the request if the HR module is locked for the month or if salary is already generated for any of the employees for that month, then calls `EmployeeServiceImpl.insertEmployeeAttendance`. That inserts or updates one `employee_attendance` row per employee and day, checks leave limits, and for CL/EL/CSL/SL leave types (and their `0.5+` variants) creates or deletes the matching leave-balance vouchers.\n\n**Transaction:** one connection with auto-commit off; committed on success, rolled back on any error.\n\n**As coded:**\n- `emp_code` values are joined into the SQL `IN (...)` list **without quotes or escaping**. Purely numeric codes work; a code such as `E104` makes the SQL fail (unknown column), and the field is an SQL injection point.\n- If some `emp_code` values match and others do not, the unmatched employee's attendance hits a null id and the request fails with a NullPointerException message (`Error: null` on Java 8).\n- `day` greater than the month's last day is silently skipped; `day` of 0 or less is not rejected (Java `Calendar` is lenient and rolls it into the previous month).\n- `month` must be exactly `Jan`..`Dec` (case-sensitive).\n\nHandler: `APIServlet.java` → `AppAPI.updateattendance`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appupdateattendenace"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAttendanceRequest"
+              },
+              "example": {
+                "month": "Nov",
+                "year": 2026,
+                "employeeDetails": [
+                  {
+                    "emp_code": "104",
+                    "emp_name": "Ramesh",
+                    "attendance": [
+                      {
+                        "day": 1,
+                        "status": "P"
+                      },
+                      {
+                        "day": 2,
+                        "status": "CL"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Saved",
+                    "value": {
+                      "message": "Employee Attendance saved successfully..."
+                    }
+                  },
+                  "badLeave": {
+                    "summary": "Unknown status shortcode",
+                    "value": {
+                      "error": "Error: Leave type: 'X' Not available in Leave Type Master for emp 104!",
+                      "message": "Error"
+                    }
+                  },
+                  "locked": {
+                    "summary": "HR period locked",
+                    "value": {
+                      "error": "Error: HR module is locked for the selected period.",
+                      "message": "Error"
+                    }
+                  },
+                  "badMonth": {
+                    "summary": "Invalid month",
+                    "value": {
+                      "error": "Error: Invalid month name: November",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "HR - Attendance"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT in the `Authorization` header; a `Bearer ` prefix is optional (stripped if present). Signature and `exp` are checked. The token must carry `companyErpShortCode` (firm shortcode) and `MobileNumber`; the firm is resolved from the shortcode and the user from `users.CONTACT_NO` within that firm."
+      }
+    },
+    "schemas": {
+      "SuccessResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Employee Attendance saved successfully..."
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "Always `Error` unless stated otherwise.",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "UpdateAttendanceRequest": {
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string",
+            "enum": [
+              "Jan",
+              "Feb",
+              "Mar",
+              "Apr",
+              "May",
+              "Jun",
+              "Jul",
+              "Aug",
+              "Sep",
+              "Oct",
+              "Nov",
+              "Dec"
+            ],
+            "description": "Case-sensitive."
+          },
+          "year": {
+            "type": "integer",
+            "description": "> 0. Read with `optInt` (a numeric string also works)."
+          },
+          "employeeDetails": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "emp_code": {
+                  "type": "string",
+                  "description": "`employee.emp_code`. Inserted into SQL unquoted; only numeric codes work (see description)."
+                },
+                "emp_name": {
+                  "type": "string",
+                  "description": "Optional; used only in error messages."
+                },
+                "attendance": {
+                  "type": "array",
+                  "description": "Required (the request fails if absent).",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "day": {
+                        "type": "integer",
+                        "description": "Day of month."
+                      },
+                      "status": {
+                        "type": "string",
+                        "description": "Leave type **shortcode** from the firm's Leave Type master (e.g. `P`, `A`, `CL`). Case-sensitive exact match."
+                      }
+                    },
+                    "required": [
+                      "day",
+                      "status"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "emp_code",
+                "attendance"
+              ]
+            }
+          }
+        },
+        "required": [
+          "month",
+          "year",
+          "employeeDetails"
+        ]
+      }
+    }
+  }
+}

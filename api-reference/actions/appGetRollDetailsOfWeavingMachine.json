@@ -1,0 +1,203 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetRollDetailsOfWeavingMachine",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetRollDetailsOfWeavingMachine`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Current Roll of Weaving Machine",
+        "description": "Returns the roll currently running on a weaving machine: roll number(s), design, start meter, RPM and pending warp meter, as computed by `WeavingServiceImpl.getRollCountWeavingMachineWise`.\n\nNo authentication: the servlet branch and handler check no token, session or password.\n\nRead-only. The handler opens a connection with auto-commit off but never writes or commits.\n\n`roll_no` is `<machineNo>-<roll>`; when the machine's `repeat` setting is 2 a second roll `<machineNo>-<roll+1>` is appended after a comma.\n\nResponse `Content-Type: application/json`. Status is always 200 (the branch never calls `setStatus`); errors are reported in the body. Every exception is caught in the handler and returned as an error body.\n\nHandler: `APIServlet.java` → `AppAPI.getRollDetailsOfWeavingMachine`.\n\nPOST with the same query/form parameters also works: the servlet handles GET and POST identically.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetRollDetailsOfWeavingMachine"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "machineNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Weaving machine number (`weaving_machine.machine_no`) in the firm."
+          },
+          {
+            "name": "firmName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Firm name (`acc_firm_core.name`)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success (`data` present) or error (`error` present, no `data`).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/RollDetailsSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ]
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "Roll found",
+                    "value": {
+                      "message": "Successfully get machine detail.",
+                      "data": {
+                        "roll_no": "M12-57",
+                        "desing_no": "D-1045",
+                        "rpm": "320",
+                        "startMeter": "0.0",
+                        "pendingWarpMeter": "1450.500"
+                      }
+                    }
+                  },
+                  "noFirm": {
+                    "summary": "Unknown firm",
+                    "value": {
+                      "error": "Invalid firm :Demo",
+                      "message": "Invalid firm ."
+                    }
+                  },
+                  "noMachine": {
+                    "summary": "Unknown machine",
+                    "value": {
+                      "error": "Invalid Machine :M99",
+                      "message": "Invalid Machine ."
+                    }
+                  },
+                  "noWarp": {
+                    "summary": "No warp issued",
+                    "value": {
+                      "error": "Warp is not issued on Weaving Machine",
+                      "message": "Warp is not issued on Weaving Machine"
+                    }
+                  },
+                  "noData": {
+                    "summary": "Machine not in result",
+                    "value": {
+                      "error": "Data not found !",
+                      "message": "Data not found !"
+                    }
+                  },
+                  "exception": {
+                    "summary": "Exception",
+                    "value": {
+                      "error": "For input string: \"\"",
+                      "message": "System error occure in getRollDetailsOfWeavingMachine "
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Weaving & Production"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "RollDetailsSuccess": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successfully get machine detail."
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "roll_no": {
+                "type": "string",
+                "description": "`<machineNo>-<roll>`, or two such values comma-separated when the machine repeat is 2."
+              },
+              "desing_no": {
+                "type": "string",
+                "description": "Design (key is misspelled in the code)."
+              },
+              "rpm": {
+                "type": "string",
+                "description": "Machine RPM."
+              },
+              "startMeter": {
+                "type": "string",
+                "description": "Start meter of the roll."
+              },
+              "pendingWarpMeter": {
+                "type": "string",
+                "description": "Pending warp meter on the machine."
+              }
+            },
+            "required": [
+              "roll_no",
+              "desing_no",
+              "rpm",
+              "startMeter",
+              "pendingWarpMeter"
+            ]
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "description": "Printed by `APIServlet.proccessResponse`. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,197 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appsavepoformobifix",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appsavepoformobifix`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create Purchase Order From Indent",
+        "description": "Creates one `Purchase_order` voucher for the item and quantity of an existing indent, at the rate given in the request.\n\n**Auth:** inline JWT check: the `Authorization` header must start with `Bearer `; signature and expiry are validated; `companyErpShortCode` gives the firm and `MobileNumber` must match a user (`users.CONTACT_NO`) of that firm. Errors from this check are prefixed twice, e.g. `Error: Error : Token is expired ! `. No permission check.\n\n**Transaction:** the voucher is written by `FirmServiceImpl.insertVoucher`, which opens its own connection and commits or rolls back itself. After a successful insert the handler adds a `Voucher created ` comment through `insertVoucher_commnets` on the handler's own connection, which has auto-commit off and is never committed; whether that comment persists depends on what the connection pool does on close (not verifiable from the code).\n\n**Errors** are returned with HTTP 200 and `message: Error` (one address error uses the error text as `message` too). The success response has no `data`.\n\n**What it does:** finds the voucher whose `<book shortcode>-<serial>` equals `indentno` in the firm (any voucher type; the first row joined to an item is used) and takes its item name, row quantity and `TaskID` property; fails if the indent has no `TaskID`. The supplier is found by name (`suppliername`) in the firm; its default address, `vat_sale_type`, `broker_id` and `po_ledger_id` are copied. The PO is dated now, uses cost center `Not Defined` and the firm's `Default` category godown, and links the row to the indent as `<indentno>@<quantity>`.\n\n**Tax:** the GST rate is always taken from the item's HSN code (the code's `vatSaleType` variable is never assigned, so the export/SEZ branches never run) and split into SGST+CGST when the firm's state equals the supplier's state, else IGST. Amount = quantity × `rate`; `itemdiscount%` reduces it as a percent discount amount (`itemdiscountamt`) but the row `amount` is not reduced.\n\n**Validation gaps:** an unknown voucher book name or a missing `Not Defined` cost center is not caught (the lookups return 0 and the code checks `< 0`); `insertVoucher` then decides. A missing or unknown `suppliername` is not caught by the intended check (`customerMap==null && customerMap.isEmpty()` is never true) and fails later with a NullPointerException, reported as `Error: null` on Java 8 (the project's configured JRE; newer JVMs put a detail message there).\n\nHandler: `APIServlet.java` → `AppAPI.savepoformobifix`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appsavepoformobifix"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PORequest"
+              },
+              "example": {
+                "voucherBookname": "Purchase Order",
+                "rate": "85.50",
+                "suppliername": "Shree Bearings",
+                "indentno": "IND-311",
+                "itemdiscount%": "2"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SaveSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SaveError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "PO inserted",
+                    "value": {
+                      "message": "Serial No :204 has been Successfully Inserted."
+                    }
+                  },
+                  "noTask": {
+                    "summary": "Indent has no TaskID",
+                    "value": {
+                      "error": "Error: Task ID not found",
+                      "message": "Error"
+                    }
+                  },
+                  "noIndent": {
+                    "summary": "Indent not found",
+                    "value": {
+                      "error": "Error: Item not found from indent",
+                      "message": "Error"
+                    }
+                  },
+                  "noAddress": {
+                    "summary": "Supplier has no default address",
+                    "value": {
+                      "error": "Customers Address Details not Found !",
+                      "message": "Customers Address Details not Found !"
+                    }
+                  },
+                  "badRate": {
+                    "summary": "Rate not positive",
+                    "value": {
+                      "error": "Invalid Rate Value is found for item :Bearing 6203 .it must be non-Zero Positive Integer.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Purchase"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The header must start with `Bearer `; otherwise the token is treated as null and validation fails. Signature and `exp` are checked. The token must carry `companyErpShortCode` (firm shortcode) and `MobileNumber`; the user is looked up by `users.CONTACT_NO` within the firm."
+      }
+    },
+    "schemas": {
+      "SaveSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Serial No :<serial> has been Successfully Inserted.`"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "SaveError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "Usually `Error`; see examples."
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "PORequest": {
+        "type": "object",
+        "properties": {
+          "voucherBookname": {
+            "type": "string",
+            "description": "Purchase order voucher book name (type `Purchase_order`) in the firm."
+          },
+          "rate": {
+            "type": "string",
+            "description": "Unit rate, > 0."
+          },
+          "suppliername": {
+            "type": "string",
+            "description": "Supplier name (`customers.name`) in the firm. Optional in the parser, but the request fails with a NullPointerException error without it."
+          },
+          "indentno": {
+            "type": "string",
+            "description": "Indent number `<book shortcode>-<serial>`; the indent must have a `TaskID` property."
+          },
+          "itemdiscount%": {
+            "type": "string",
+            "description": "Optional discount percent."
+          }
+        },
+        "required": [
+          "voucherBookname",
+          "rate",
+          "suppliername",
+          "indentno"
+        ]
+      }
+    }
+  }
+}

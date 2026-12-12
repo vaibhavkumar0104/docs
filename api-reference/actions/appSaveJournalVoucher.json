@@ -1,0 +1,201 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appSaveJournalVoucher",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appSaveJournalVoucher`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Save Employee Journal Voucher",
+        "description": "Creates a two-row journal voucher between an employee's ledger and one named ledger.\n\n**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\n**Body.** `firmName`, `voucherBookName`, `date`, `approvalUserMobileNo`, `remark`, `employeeMobileNo`, `referenceNo` and `amount` are read with `getString` and are all required (missing → `Error: JSONObject[\"<key>\"] not found.`; numbers accepted). `cr_Ledger` and `dr_Ledger` are optional, but one is required. An empty or invalid body returns `Error: <parser message>`.\n\n**Lookups.** Firm by exact name; voucher book in the firm; `date` parsed as `dd/MM/yyyy` with a lenient parser (out-of-range parts roll over, trailing text is ignored); user whose `users.CONTACT_NO` = `approvalUserMobileNo`, searched across **all firms** (the first row is used; becomes the voucher's user); cost center from the book's `cost_center` property, else `Not Defined`; employee by `employee.mobile` in the firm (its ledger is one side).\n\n**Rows.** If `cr_Ledger` is given: credit `cr_Ledger`, debit the employee ledger; `dr_Ledger` is then ignored. Otherwise: debit `dr_Ledger`, credit the employee ledger. Ledgers are matched by exact name in the firm. Both rows use `amount` and `referenceNo` (as `reference`). `amount` must parse as a double; zero, negative, `NaN` and `Infinity` are not rejected here. The debit row's `ledgername` is set to the ledger **id**, not the name.\n\n**Side effects.** Inserts a `Journal` voucher via `FirmServiceImpl.insertVoucher` (own connection, own commit/rollback) with `remark` as the voucher remark. The handler's own connection only reads.\n\nThe servlet branch never calls `response.setStatus`, so every outcome, including errors, is returned with HTTP 200. Tell success from failure by the presence of `error`.\n\nHandler: `APIServlet.java` → `AppAPI.appSaveJournalVoucher`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appSaveJournalVoucher"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JournalVoucherRequest"
+              },
+              "example": {
+                "firmName": "Acme Textiles",
+                "voucherBookName": "Journal",
+                "date": "12/12/2026",
+                "approvalUserMobileNo": "9876543210",
+                "remark": "Advance recovery",
+                "employeeMobileNo": "9123456780",
+                "cr_Ledger": "Salary Advance",
+                "referenceNo": "ADV-77",
+                "amount": "2500"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Saved, or an error. Both are HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/JournalVoucherSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/JournalVoucherError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "saved": {
+                    "summary": "Saved",
+                    "value": {
+                      "message": "Serial No :318 has been Successfully Inserted."
+                    }
+                  },
+                  "noEmployee": {
+                    "summary": "Employee not found",
+                    "value": {
+                      "message": "Invalid employeeMobileNo",
+                      "error": "Employee not found  :9123456780"
+                    }
+                  },
+                  "missingKey": {
+                    "summary": "Missing key",
+                    "value": {
+                      "message": "Error: JSONObject[\"referenceNo\"] not found.",
+                      "error": "Error: JSONObject[\"referenceNo\"] not found."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Accounts & Ledgers"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "JournalVoucherRequest": {
+        "type": "object",
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Exact firm name."
+          },
+          "voucherBookName": {
+            "type": "string",
+            "description": "Journal voucher book name in the firm."
+          },
+          "date": {
+            "type": "string",
+            "description": "Voucher date, `dd/MM/yyyy`. Blank gives `voucher Date not found`."
+          },
+          "approvalUserMobileNo": {
+            "type": "string",
+            "description": "Mobile of the ERP user recorded on the voucher (`users.CONTACT_NO`, any firm)."
+          },
+          "remark": {
+            "type": "string",
+            "description": "Voucher remark."
+          },
+          "employeeMobileNo": {
+            "type": "string",
+            "description": "Employee mobile (`employee.mobile`) in the firm; the employee's ledger is the other side."
+          },
+          "cr_Ledger": {
+            "type": "string",
+            "description": "Ledger name to credit (employee is debited). Takes precedence over `dr_Ledger`."
+          },
+          "dr_Ledger": {
+            "type": "string",
+            "description": "Ledger name to debit (employee is credited). Used only when `cr_Ledger` is absent."
+          },
+          "referenceNo": {
+            "type": "string",
+            "description": "Stored as `reference` on both rows."
+          },
+          "amount": {
+            "type": "string",
+            "description": "Amount, decimal text (numbers also accepted). Only checked to parse as a double."
+          }
+        },
+        "required": [
+          "firmName",
+          "voucherBookName",
+          "date",
+          "approvalUserMobileNo",
+          "remark",
+          "employeeMobileNo",
+          "referenceNo",
+          "amount"
+        ],
+        "description": "One of `cr_Ledger` or `dr_Ledger` is also required."
+      },
+      "JournalVoucherSuccess": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Serial No :<serial> has been Successfully Inserted.`"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "description": "`data` is null and therefore omitted."
+      },
+      "JournalVoucherError": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "Short label such as `Invalid firm .`, `Invalid employeeMobileNo`, or the same text as `error` for `Error: ...` cases."
+          },
+          "error": {
+            "type": "string",
+            "description": "One of: `Invalid firm :<firmName>`; `Invalid voucher book name : <voucherBookName>`; `Invalid voucher Date :( It should be DD/MM/YYYY) :<date>`; `Invalid Approved User OR User Not  :<approvalUserMobileNo>`; ` Not Defined cost center not found or book config for cost_center not found !`; `Employee not found  :<employeeMobileNo>`; `one of ledger required from cr_Ledger or  dr_Ledger  `; `ledger not found  :<ledger>`; `Invalid Amount :<amount>`; `Error: Unable to save Voucher. Please try again.`; `Error: <insertVoucher result>`; `Error: <exception message>`."
+          }
+        },
+        "required": [
+          "message",
+          "error"
+        ]
+      }
+    }
+  }
+}

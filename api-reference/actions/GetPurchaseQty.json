@@ -1,0 +1,190 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GetPurchaseQty",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `GetPurchaseQty`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Item Inward Quantity for Date Range",
+        "description": "Returns the total quantity of one item moved in (credit side, `cr_dr = -1`) in a date range, per unit.\n\nNo authentication: the servlet branch and handler check no token, session or password.\n\nQuery: sums `acc_voucher_row.amount` from the `acc_voucher` table where the row is on the item's purchase ledger with `cr_dr = -1`, unit id is not 1, the voucher belongs to the firm, and the voucher date is between `from_date` and `to_date` (inclusive). **There is no voucher-type filter**: every voucher type that posts a `cr_dr = -1` row on the item counts, not only purchase vouchers. One result row per unit. If nothing matches, one row with `quantity` 0 and the item's master unit is returned.\n\nRead-only.\n\nResponse is JSON printed with `Content-Type: text/html;charset=UTF-8`, always status 200. Errors are returned as a one-element `Response` array containing `{\"Error\": ...}`.\n\nHandler: `APIServlet.java` → `GetPurchaseQty.getItemQuantity`.\n\nPOST with the same query/form parameters also works: the servlet handles GET and POST identically.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "GetPurchaseQty"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "firm",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Firm name (`acc_firm.name`)."
+          },
+          {
+            "name": "item_short_code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "One item shortcode in the firm (not a list)."
+          },
+          {
+            "name": "from_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Start date, `dd/MM/yyyy` (lenient parse)."
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "End date, `dd/MM/yyyy` (lenient parse). Anything from the first `?` onward is discarded."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON object with one key, `Response`: an array of quantity rows, or one error object.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "$ref": "#/components/schemas/QtyResponse"
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "Quantity found",
+                    "value": {
+                      "Response": [
+                        {
+                          "item_shortcode": "YRN30",
+                          "quantity": 1250.5,
+                          "unit": "Kg"
+                        }
+                      ]
+                    }
+                  },
+                  "none": {
+                    "summary": "No movement in range",
+                    "value": {
+                      "Response": [
+                        {
+                          "item_shortcode": "YRN30",
+                          "quantity": 0,
+                          "unit": "Kg"
+                        }
+                      ]
+                    }
+                  },
+                  "missing": {
+                    "summary": "A parameter is missing",
+                    "value": {
+                      "Response": [
+                        {
+                          "Error": " Invalid Parameter Name -- Parameter List : firm,item_short_code,from_date,to_date"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Inventory & Stock"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "QtyResponse": {
+        "type": "object",
+        "required": [
+          "Response"
+        ],
+        "properties": {
+          "Response": {
+            "type": "array",
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/QtyRow"
+                },
+                {
+                  "$ref": "#/components/schemas/QtyError"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "QtyRow": {
+        "type": "object",
+        "required": [
+          "item_shortcode",
+          "quantity",
+          "unit"
+        ],
+        "properties": {
+          "item_shortcode": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "unit": {
+            "type": "string",
+            "description": "Unit name."
+          }
+        }
+      },
+      "QtyError": {
+        "type": "object",
+        "required": [
+          "Error"
+        ],
+        "properties": {
+          "Error": {
+            "type": "string",
+            "description": "` Invalid Parameter Name -- Parameter List : firm,item_short_code,from_date,to_date`, ` Firm not Found : <firm>`, ` Item not Found : <shortcode>`, ` Invalid Date Format, Date will be in dd/MM/yyyy format.`, or ` Some Technical Issue Found : <exception>`."
+          }
+        }
+      }
+    }
+  }
+}

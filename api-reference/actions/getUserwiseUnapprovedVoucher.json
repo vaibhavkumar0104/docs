@@ -1,0 +1,174 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getUserwiseUnapprovedVoucher",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getUserwiseUnapprovedVoucher`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Pending Approval Counts By User",
+        "description": "**No authentication.** The servlet branch and the handler check no token, header or session. Anyone who can reach `/APIServlet` can call it. The response contains user names and mobile numbers.\n\nFor every user that has a `CONTACT_NO` (all users in the database, not only users of `firm`), runs the same pending-voucher calculation as `getUnapprovedVoucher` for the firm named in `firm`, and returns the per-type counts of users who have at least one pending voucher, together with their mobile number. Read-only, but it runs the full approval-grid queries once per user, so it can be slow on large user tables.\n\nWhich vouchers are listed is decided by the **named user's** permission strings of the form `VOUCHERAPPROVE.<TYPE>--<FIRM>--<BOOK>--P<level>.<...>`, where `<FIRM>` must equal `firm` with spaces removed and `_` replaced by `-` (case-insensitive), and `<TYPE>`/`<BOOK>` must match an active voucher book of the firm in the same condensed upper-case form. For each such permission, `AuthServiceImpl.getVoucherApprovalGrid` returns vouchers of that type and book that are not fully approved, within the user's amount range for the level, and waiting at that level; vouchers whose status is `Rejected` (status < 50) are then dropped.\n\n`data` is `{}` when nobody has pending vouchers.\n\nHandler: `APIServlet.java` → `APIVoucherApproval.getUnapprovedVoucherUserwise`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getUserwiseUnapprovedVoucher"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UserwiseUnapprovedRequest"
+              },
+              "example": {
+                "firm": "Acme Textiles"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The servlet branch never calls `response.setStatus`, so every outcome, success or failure, is HTTP 200; tell them apart by the body. Success has `message: \"success\"`; failure has `message: \"error\"` and `error`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserwiseUnapprovedResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Two approvers with pending work",
+                    "value": {
+                      "message": "success",
+                      "data": {
+                        "rahul": {
+                          "Purchase_order": 2,
+                          "mobile_no": "9825012345"
+                        },
+                        "meena": {
+                          "Journal": 1,
+                          "Sales_order": 4,
+                          "mobile_no": "9898012345"
+                        }
+                      }
+                    }
+                  },
+                  "badFirm": {
+                    "summary": "Unknown firm",
+                    "value": {
+                      "error": "Firm not found with name: Acme",
+                      "message": "error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Vouchers & Approvals"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "UserwiseUnapprovedRequest": {
+        "type": "object",
+        "properties": {
+          "firm": {
+            "type": "string",
+            "description": "Firm name, exact `acc_firm.name`. Must not be blank. Concatenated into SQL."
+          }
+        },
+        "required": [
+          "firm"
+        ]
+      },
+      "UserwiseUnapprovedResponse": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "message": {
+                "type": "string",
+                "enum": [
+                  "success"
+                ]
+              },
+              "data": {
+                "type": "object",
+                "description": "Keyed by `users.USER_NAME`.",
+                "additionalProperties": {
+                  "type": "object",
+                  "description": "Voucher type to pending count (only non-zero), plus `mobile_no`.",
+                  "properties": {
+                    "mobile_no": {
+                      "type": "string",
+                      "description": "`users.CONTACT_NO`."
+                    }
+                  },
+                  "required": [
+                    "mobile_no"
+                  ],
+                  "additionalProperties": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "required": [
+              "message",
+              "data"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "error": {
+                "type": "string",
+                "description": "Error text (usually the caught exception's message). The key is omitted when that message is null (for example a NullPointerException), because org.json drops null values."
+              },
+              "message": {
+                "type": "string",
+                "description": "`error` on failure.",
+                "enum": [
+                  "error"
+                ]
+              }
+            },
+            "required": [
+              "message"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

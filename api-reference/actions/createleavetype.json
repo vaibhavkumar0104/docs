@@ -1,0 +1,228 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "createleavetype",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `createleavetype`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create Leave Type",
+        "description": "Creates a leave type in the token's firm.\n\n**Auth:** `AppAPI.validateAndExtractTokenDetails` (JWT in `Authorization`, `Bearer ` prefix optional; firm from `companyErpShortCode`, user from `MobileNumber`). Its messages already start with `Error: `, and the handler prefixes `Error: ` again, e.g. `Error: Error: Authorization header is missing or empty.`. No permission check.\n\nInserts one `leave_type` row (`type` = `leaveType`, `type_value` = `valueType`, created/modified by the token's user) and commits; rolled back on error. Fails if a leave type with the same `name` exists in the firm, or if `colorCode` is given and already used in the firm. `shortCode` is not checked for duplicates, although attendance APIs look leave types up by shortcode.\n\n`leaveType` and `valueType` are both validated against the same fixed list (exact, case-sensitive). `value` is optional and stored as an empty string when absent.\n\nHandler: `APIServlet.java` → `AppAPI.createLeaveType`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createleavetype"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLeaveTypeRequest"
+              },
+              "example": {
+                "name": "Casual Leave",
+                "shortCode": "CL",
+                "leaveType": "Leave with Provision",
+                "valueType": "Present",
+                "value": "1",
+                "status": "Active",
+                "colorCode": "#4CAF50"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Created",
+                    "value": {
+                      "message": "Leave Type created successfully."
+                    }
+                  },
+                  "badType": {
+                    "summary": "Invalid leaveType",
+                    "value": {
+                      "error": "Error: Invalid Leave Type! Allowed values are: [Absent, Leave with Provision, Paid leave with Present, Present, Half Day, Holiday, Weekly Off1]",
+                      "message": "Error"
+                    }
+                  },
+                  "duplicate": {
+                    "summary": "Name exists",
+                    "value": {
+                      "error": "Error: Leave Type with the same Name already exists! ",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "HR - Setup"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT in the `Authorization` header; a `Bearer ` prefix is optional (stripped if present). Signature and `exp` are checked. The token must carry `companyErpShortCode` (firm shortcode) and `MobileNumber`; the firm is resolved from the shortcode and the user from `users.CONTACT_NO` within that firm."
+      }
+    },
+    "schemas": {
+      "SuccessResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Leave Type created successfully."
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "Always `Error` unless stated otherwise.",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "CreateLeaveTypeRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "shortCode": {
+            "type": "string",
+            "minLength": 1
+          },
+          "leaveType": {
+            "type": "string",
+            "enum": [
+              "Absent",
+              "Leave with Provision",
+              "Paid leave with Present",
+              "Present",
+              "Half Day",
+              "Holiday",
+              "Weekly Off1"
+            ],
+            "description": "Case-sensitive."
+          },
+          "valueType": {
+            "type": "string",
+            "enum": [
+              "Absent",
+              "Leave with Provision",
+              "Paid leave with Present",
+              "Present",
+              "Half Day",
+              "Holiday",
+              "Weekly Off1"
+            ],
+            "description": "Validated against the same list as `leaveType` (case-sensitive)."
+          },
+          "value": {
+            "type": "string",
+            "description": "Optional; stored as `\"\"` when absent."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Active",
+              "InActive"
+            ],
+            "description": "Case-insensitive. Stored as 1 / 2."
+          },
+          "colorCode": {
+            "type": "string",
+            "description": "Optional; must be unique within the firm."
+          }
+        },
+        "required": [
+          "name",
+          "shortCode",
+          "leaveType",
+          "valueType",
+          "status"
+        ]
+      }
+    }
+  }
+}

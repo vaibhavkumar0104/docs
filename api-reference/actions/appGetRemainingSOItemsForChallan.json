@@ -1,0 +1,155 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetRemainingSOItemsForChallan",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetRemainingSOItemsForChallan`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Pending Sales Order Items for Challan",
+        "description": "Returns the rows of a party's open (not `Closed`) Sales Orders (`Sales_order`, `Fabric_Sales_Order`) that still have quantity left to dispatch, for building a Delivery Challan. Remaining quantity = ordered − cancelled − already dispatched on Delivery Challans (`FirmServiceImpl.getRemainingSOItemsForChallan`).\n\nEach row is flattened into one string: `<SO book name>-<SO serial>@@<item>@@<p1Value>@@<remaining quantity>`, keyed by the SO voucher row id. When nothing is pending, `data` is `{\"error\": \"Data not found.\"}` and `message` is still the success message.\n\nNo authentication: the servlet branch and handler check no token, session or password.\n\nRead-only. The handler never closes its DB connection (no `finally`).\n\nResponse `Content-Type: application/json`. Status is always 200 (the branch never calls `setStatus`); errors are reported in the body.\n\nHandler: `APIServlet.java` → `AppAPI.RemainingSOItemsForChallan`.\n\nPOST with the same query/form parameters also works: the servlet handles GET and POST identically.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetRemainingSOItemsForChallan"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "firmName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Firm name (`acc_firm_core.name`)."
+          },
+          {
+            "name": "poLedgerId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Party (customer) ledger id the Sales Orders are booked against, parsed with `Integer.parseInt`. Missing or non-numeric: NumberFormatException, returned as an error."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/RemainingSOSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ]
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "Pending rows",
+                    "value": {
+                      "message": "Successfully get remaining SO items for challan.",
+                      "data": {
+                        "99120": "SO-118@@D-1045@@Red@@250.0"
+                      }
+                    }
+                  },
+                  "none": {
+                    "summary": "Nothing pending",
+                    "value": {
+                      "message": "Successfully get remaining SO items for challan.",
+                      "data": {
+                        "error": "Data not found."
+                      }
+                    }
+                  },
+                  "noFirm": {
+                    "summary": "Unknown firm",
+                    "value": {
+                      "error": "Invalid firm :Demo",
+                      "message": "Invalid firm ."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Sales & Dispatch"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "RemainingSOSuccess": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successfully get remaining SO items for challan."
+            ]
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "SO voucher row id → `<book>-<serial>@@<item>@@<p1Value>@@<remaining qty>`; or the single key `error` = `Data not found.`. `item` and `p1Value` are `group_concat` values from the SO query; a missing value prints as `null`."
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "description": "`message` is `Invalid firm .` or `System error occure in getRemainingSOItemForChallan `.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,211 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetRemainingSOItemsForChallanRequest",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetRemainingSOItemsForChallanRequest`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Pending SO Items for Challan (Async Callback)",
+        "description": "**Authentication:** none. Neither the servlet branch nor the handler checks a token, session or secret; anyone who can reach the server can call it. The firm is chosen only by the name passed in the request.\n\n**Asynchronous.** The handler copies the inputs, starts a background thread and returns at once with `{\"message\":\"Success\",\"data\":\"Success\"}`. That acknowledgement means only that the thread was started; it is returned even when required inputs are missing or invalid. The thread does the work and then POSTs the result as JSON (`Content-Type: application/json`) to `requestURL`, with no authentication header. The connection is cast to `HttpsURLConnection`, so `requestURL` must be an `https://` URL: with an `http://` URL (or a missing/invalid one) the cast or URL parse fails, the exception is printed in the server log, and no callback is sent. The callback's HTTP response is only logged; there is no retry.\n\nPOST works the same as GET (the servlet treats both the same); parameters are read with `getParameter`, so they can be sent in the query string or as a form body.\n\n**Parameter reading.** The four parameters are read in the order `requestURL`, `uniqueId`, `firmName`, `poLedgerId` inside one `try` with an empty `catch`. `requestURL` and `uniqueId` are `.trim()`med, so if either is missing the `NullPointerException` is swallowed and every parameter after it stays null. Missing parameters therefore surface only in the callback (or as no callback at all), never in the immediate response.\n\n**Work done in the thread.** Looks up the firm by exact name in `acc_firm_core`, then calls `FirmServiceImpl.getRemainingSOItemsForChallan(firmId, poLedgerId, true)`: open (not `Closed`) `Sales_order`/`Fabric_Sales_Order` vouchers of the customer `poLedgerId`, excluding books whose property `Delivery_Challan Only Via Dispatch_Order` is `true`. Remaining quantity = SO amount (or secondary quantity when the row is not in primary unit) minus cancelled quantity minus quantity already on delivery challans. Rows are not filtered by remaining quantity, so rows with zero or negative remaining quantity are included. Any SQL error inside that method is printed and swallowed, producing an empty list and the callback error `Data not found.`.\n\nRead-only; no database writes. The thread's database connection is never closed.\n\nHandler: `APIServlet.java` → `AppAPI.RemainingSOItemsForChallanRequest`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetRemainingSOItemsForChallanRequest"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "requestURL",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "HTTPS URL that receives the result callback. Trimmed. If missing, no other parameter is read and no callback is sent."
+          },
+          {
+            "name": "uniqueId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Caller's correlation id, echoed as `uniqueId` in the callback. Trimmed. If missing, `firmName` and `poLedgerId` are not read."
+          },
+          {
+            "name": "firmName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact firm name (`acc_firm_core.name`). Unknown or missing gives callback error `Invalid firm:<name>`."
+          },
+          {
+            "name": "poLedgerId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Customer PO-ledger id (integer as text). Parsed with `Integer.parseInt`; a non-numeric or missing value gives a callback error containing the `NumberFormatException` message."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Thread started. Always returned; the handler cannot reach its own error branch for this action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptedResponse"
+                },
+                "example": {
+                  "message": "Success",
+                  "data": "Success"
+                }
+              }
+            }
+          }
+        },
+        "callbacks": {
+          "resultCallback": {
+            "{$request.query.requestURL}": {
+              "post": {
+                "summary": "Result delivered to requestURL",
+                "description": "Sent once by the background thread when processing finishes.",
+                "requestBody": {
+                  "required": true,
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/RemainingSOItemsCallback"
+                      },
+                      "examples": {
+                        "success": {
+                          "summary": "Pending rows found",
+                          "value": {
+                            "uniqueId": "REQ-1001",
+                            "message": "Success",
+                            "data": {
+                              "5521": "SO-12@@Cotton Satin 60@@Red@@120.5",
+                              "5522": "SO-12@@Cotton Satin 60@@Blue@@80.0"
+                            }
+                          }
+                        },
+                        "noData": {
+                          "summary": "Nothing pending, or a query failed",
+                          "value": {
+                            "uniqueId": "REQ-1001",
+                            "message": "Error",
+                            "error": "Data not found."
+                          }
+                        },
+                        "badFirm": {
+                          "summary": "Unknown firm",
+                          "value": {
+                            "uniqueId": "REQ-1001",
+                            "message": "Error",
+                            "error": "Invalid firm:Acme Textiles"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "responses": {
+                  "200": {
+                    "description": "Any response is accepted; the server only logs the status and body."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Sales & Dispatch"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AcceptedResponse": {
+        "type": "object",
+        "description": "Immediate acknowledgement. The real result is POSTed later to `requestURL` (see callbacks).",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "RemainingSOItemsCallback": {
+        "type": "object",
+        "description": "Body POSTed to `requestURL`. `uniqueId` is omitted when it was not supplied.",
+        "properties": {
+          "uniqueId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success",
+              "Error"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "description": "Present on success. Key: SO voucher row id. Value: `<SO book name>-<SO serial no>@@<item name>@@<p1 (color) value>@@<remaining quantity>`, joined with `@@`. Null parts are rendered as the text `null`. The first part and the key are the `selectedSODesign` and `selectedSORowId` inputs used by the challan actions.",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "error": {
+            "type": "string",
+            "description": "Present on failure: `Invalid firm:<name>`, `Data not found.`, or an exception message."
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

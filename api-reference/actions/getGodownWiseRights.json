@@ -1,0 +1,211 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getGodownWiseRights",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getGodownWiseRights`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Get Godown-Wise Requisition Rights",
+        "description": "Returns, for the user linked to an employee code, the Read/Create/Edit/Delete rights on each Requisition voucher book that has a default godown.\n\nNo authentication: the handler checks no token, header or credential. Anyone who can reach the server can call it.\n\n`firmName` is an exact firm name or `All` (case-insensitive). The user is the first `users` row whose linked employee has `employee_code`; this lookup is not limited to the firm (`User with employee code not found: <code>`).\n\nOnly Requisition voucher books with a `default_godown` property naming a godown of the same firm are considered; rights rows for books without such a godown are dropped.\n\nThe user name and the voucher book names read from the database are inserted into later SQL **without escaping**; a name containing `'` breaks the query and the SQL error text is returned. If no Requisition voucher book qualifies, the query ends in `in ()` and fails with an SQL syntax error.\n\nThe servlet never calls `response.setStatus` for this action, so every outcome, including errors, is HTTP 200; check `message`/`error` in the body.\n\nHandler: `APIServlet.java` → `AppAPI.getGodownWiseRights`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getGodownWiseRights"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GodownRightsRequest"
+              },
+              "example": {
+                "firmName": "Demo Textiles",
+                "employee_code": "E1045"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rights, or an error envelope (still HTTP 200).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/GodownRightsResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Rights",
+                    "value": {
+                      "message": "success",
+                      "data": {
+                        "user_name": "ramesh",
+                        "rights": [
+                          {
+                            "permissions": [
+                              "Read",
+                              "Create"
+                            ],
+                            "firm": "Demo Textiles",
+                            "voucher_book": "Store Requisition",
+                            "godown": "Main Godown",
+                            "godown_id": "3"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "noUser": {
+                    "summary": "No user for employee",
+                    "value": {
+                      "error": "User with employee code not found: E1045",
+                      "message": "error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Requisition & Material Issue"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "GodownRightsRequest": {
+        "type": "object",
+        "required": [
+          "firmName",
+          "employee_code"
+        ],
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Exact firm name (`acc_firm_core.name`) or `All`."
+          },
+          "employee_code": {
+            "type": "string",
+            "description": "Employee code whose linked user is checked."
+          }
+        }
+      },
+      "GodownRightsResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "required": [
+              "user_name",
+              "rights"
+            ],
+            "properties": {
+              "user_name": {
+                "type": "string"
+              },
+              "rights": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "permissions": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "Read",
+                          "Create",
+                          "Edit",
+                          "Delete"
+                        ]
+                      }
+                    },
+                    "firm": {
+                      "type": "string"
+                    },
+                    "voucher_book": {
+                      "type": "string"
+                    },
+                    "godown": {
+                      "type": "string"
+                    },
+                    "godown_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Failure envelope. `error` is the exception text; it is omitted when the exception had no message (for example a NullPointerException).",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text. Omitted when the underlying exception message is null."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

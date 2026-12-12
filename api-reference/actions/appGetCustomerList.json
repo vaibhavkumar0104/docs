@@ -1,0 +1,145 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetCustomerList",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetCustomerList`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Customer List of Firm",
+        "description": "Returns the firm's customers as a map of PO ledger id → name. If the setting `INCLUDE_CREDITORS_INTO_SALES_ENTRY` is not `true`, only customers of type `Sales` or `Both` are returned; otherwise all customers.\n\nNo authentication: the servlet branch and handler check no token, session or password.\n\nRead-only. The handler never closes its DB connection (no `finally`).\n\nResponse `Content-Type: application/json`. Status is always 200 (the branch never calls `setStatus`); errors are reported in the body.\n\nHandler: `APIServlet.java` → `AppAPI.getCutomerList`.\n\nPOST with the same query/form parameters also works: the servlet handles GET and POST identically.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetCustomerList"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "firmName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Firm name (`acc_firm_core.name`)."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success or error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CustomerListSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ]
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "Customers",
+                    "value": {
+                      "message": "Successfully get customer list.",
+                      "data": {
+                        "4581": "Shree Fabrics",
+                        "4602": "Om Traders"
+                      }
+                    }
+                  },
+                  "noFirm": {
+                    "summary": "Unknown firm",
+                    "value": {
+                      "error": "Invalid firm :Demo",
+                      "message": "Invalid firm."
+                    }
+                  },
+                  "none": {
+                    "summary": "No customers",
+                    "value": {
+                      "error": "Customer not found !",
+                      "message": "Customer not found !"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CustomerListSuccess": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successfully get customer list."
+            ]
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "`customers.po_ledger_id` → `customers.name`."
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "description": "Printed by `APIServlet.proccessResponse`. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      }
+    }
+  }
+}

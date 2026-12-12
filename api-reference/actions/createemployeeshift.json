@@ -1,0 +1,224 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "createemployeeshift",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `createemployeeshift`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create Employee Shift",
+        "description": "Creates an employee shift in the token's firm with default settings (no OT, no CL/FL, not reversible, minimum hours `00:00`).\n\n**Auth:** `AppAPI.validateAndExtractTokenDetails` (JWT in `Authorization`, `Bearer ` prefix optional; firm from `companyErpShortCode`, user from `MobileNumber`). Its messages already start with `Error: `, and the handler prefixes `Error: ` again, e.g. `Error: Error: Authorization header is missing or empty.`. No permission check.\n\nFails if a shift with the same `Name` exists in the firm. The insert is done by `MasterServiceImpl.insertShiftMaster`, which opens **its own connection** and commits or rolls back itself; the handler's commit/rollback does not cover it. Errors from it come back as `Error: Error : <message>`.\n\n**`weekly_off` as coded:** accepted values are the map keys `none`, `Factory off`, `Sunday`, `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Saturday` (case-sensitive). `none` is stored as `None`. Because the code puts the key `Thursday` twice, **`Thursday` is stored as `Friday`**, and `Friday` itself is rejected.\n\n`intime` / `outtime` must be `H:mm` or `HH:mm` (hour 0–23, minute 0–59).\n\n**Empty response:** if the body is not valid JSON, the error path calls `rollback()` on a connection that was never opened; the NullPointerException escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.createEmployeeshift`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createemployeeshift"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateShiftRequest"
+              },
+              "example": {
+                "Name": "General Shift",
+                "weekly_off": "Sunday",
+                "intime": "09:00",
+                "outtime": "18:00",
+                "status": "active"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. The body is empty when the request body is not valid JSON (see description).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EmptyBody"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Created",
+                    "value": {
+                      "message": "Shift saved successfully."
+                    }
+                  },
+                  "duplicate": {
+                    "summary": "Name exists",
+                    "value": {
+                      "error": "Error: Shift already present in system.",
+                      "message": "Error"
+                    }
+                  },
+                  "badTime": {
+                    "summary": "Bad in time",
+                    "value": {
+                      "error": "Error: Invalid format of In Time (must be HH:mm)",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  },
+                  "invalidJson": {
+                    "summary": "Body is not JSON: empty response",
+                    "value": ""
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "HR - Setup"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT in the `Authorization` header; a `Bearer ` prefix is optional (stripped if present). Signature and `exp` are checked. The token must carry `companyErpShortCode` (firm shortcode) and `MobileNumber`; the firm is resolved from the shortcode and the user from `users.CONTACT_NO` within that firm."
+      }
+    },
+    "schemas": {
+      "SuccessResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Shift saved successfully."
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "Always `Error` unless stated otherwise.",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      },
+      "CreateShiftRequest": {
+        "type": "object",
+        "description": "All keys are read with `getString` and are required.",
+        "properties": {
+          "Name": {
+            "type": "string"
+          },
+          "weekly_off": {
+            "type": "string",
+            "enum": [
+              "none",
+              "Factory off",
+              "Sunday",
+              "Monday",
+              "Tuesday",
+              "Wednesday",
+              "Thursday",
+              "Saturday"
+            ],
+            "description": "Case-sensitive. `Thursday` is stored as `Friday`; `Friday` is rejected (see description)."
+          },
+          "intime": {
+            "type": "string",
+            "pattern": "^\\d{1,2}:\\d{2}$",
+            "description": "`HH:mm`."
+          },
+          "outtime": {
+            "type": "string",
+            "pattern": "^\\d{1,2}:\\d{2}$",
+            "description": "`HH:mm`."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "description": "Case-insensitive. Stored as 1 / 2."
+          }
+        },
+        "required": [
+          "Name",
+          "weekly_off",
+          "intime",
+          "outtime",
+          "status"
+        ]
+      },
+      "EmptyBody": {
+        "type": "string",
+        "maxLength": 0,
+        "description": "Empty body: an exception escaped the handler and was swallowed by the servlet."
+      }
+    }
+  }
+}

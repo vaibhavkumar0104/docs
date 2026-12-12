@@ -1,0 +1,490 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "createEmployee",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `createEmployee`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create Employee",
+        "description": "Creates one employee (and the records `MasterServiceImpl.insertEmployee` creates with it, such as the employee ledger) in a single transaction; any error rolls everything back.\n\nAuth, two modes:\n- `Authorization: Bearer <JWT>`: signature and expiry are verified, firm comes from `companyErpShortCode`, user from `MobileNumber`. `createdBy`, `createdByPassword` and `firmName` are ignored.\n- No header, or a header that does not start with `Bearer `: `createdBy` + `createdByPassword` (checked with `PasswordUtil.verifyAndUpgrade`) and `firmName` from the body.\n\nNo permission is checked in either mode.\n\nAll body values are read with `getString`, so numbers are accepted and converted to text; a JSON `null` becomes the text `null`. Every rule listed on the fields is enforced in the order of the code; the first failure is returned.\n\nSalary components: any body key containing `salaryComponent$`, e.g. `salaryComponent$Basic`, sets the component named after the prefix (exact name in `payroll_salary_component` of the firm; unknown → `<name> Component not found!`). Empty values are skipped.\n\nNot handled: `religion` and `IFSC` are read and then discarded.\n\nIf the DB connection cannot be obtained, `rollback` on a null connection throws out of the handler and the client gets HTTP 200 with an empty body.\n\nThe servlet never calls `response.setStatus` for this action, so every outcome, including errors, is HTTP 200; check `message`/`error` in the body.\n\nHandler: `APIServlet.java` → `AppAPI.createEmployee` → `MasterServiceImpl.insertEmployee`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "createEmployee"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEmployeeRequest"
+              },
+              "example": {
+                "status": "Active",
+                "empCode": "E1045",
+                "name": "Ramesh",
+                "lastName": "Patel",
+                "gender": "Male",
+                "department": "Production",
+                "designation": "Operator",
+                "shift": "General",
+                "weeklyOff": "Sunday",
+                "modeOfPayment": "Bank Transfer",
+                "dateOfJoining": "01/12/2026",
+                "salary": "18000",
+                "salaryStructure": "Standard",
+                "mobileNo": "9876501234",
+                "bankName": "HDFC Bank",
+                "bankAccountNo": "50100012345678",
+                "salaryComponent$Basic": "12000"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Employee created, or an error envelope (still HTTP 200). Empty body if the DB connection could not be obtained.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/CreateEmployeeResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CreateEmployeeError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Created",
+                    "value": {
+                      "message": "Employee Created Successfully",
+                      "data": [
+                        {
+                          "emp_id": "845"
+                        }
+                      ]
+                    }
+                  },
+                  "duplicate": {
+                    "summary": "Code exists",
+                    "value": {
+                      "error": "Employee code is already exist",
+                      "message": "System Error"
+                    }
+                  },
+                  "badCreds": {
+                    "summary": "Wrong body credentials",
+                    "value": {
+                      "error": "Invalid Created By user name & password!",
+                      "message": "System Error"
+                    }
+                  },
+                  "badDept": {
+                    "summary": "Unknown department",
+                    "value": {
+                      "error": "Invalid Department!",
+                      "message": "System Error"
+                    }
+                  },
+                  "mobileNotRegistered": {
+                    "summary": "Token user not found",
+                    "value": {
+                      "error": "9876543210 Mobile No. is not register !",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {}
+        ],
+        "tags": [
+          "HR - Employees"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Optional ERP JWT. When present (with the `Bearer ` prefix) the firm and user come from it; otherwise body credentials are used."
+      }
+    },
+    "schemas": {
+      "CreateEmployeeRequest": {
+        "type": "object",
+        "required": [
+          "status",
+          "empCode",
+          "name",
+          "gender",
+          "department",
+          "designation",
+          "shift",
+          "weeklyOff",
+          "modeOfPayment",
+          "dateOfJoining",
+          "salary",
+          "salaryStructure"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Required. `Active` or `Resigned` (case-insensitive, trimmed)."
+          },
+          "empCode": {
+            "type": "string",
+            "description": "Required. Must not already exist (`Employee code is already exist`)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Required. First name."
+          },
+          "fatherName": {
+            "type": "string",
+            "description": "Optional, not validated."
+          },
+          "lastName": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "gender": {
+            "type": "string",
+            "description": "Required. Not validated against a list; stored as given."
+          },
+          "punchingMachineCode": {
+            "type": "string",
+            "description": "Optional. Must be unique (`Employee Machine Code is already exist`)."
+          },
+          "department": {
+            "type": "string",
+            "description": "Required. Exact name in `employee_department` of the firm."
+          },
+          "designation": {
+            "type": "string",
+            "description": "Required. Exact name in `designation` of the firm."
+          },
+          "qualification": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "shift": {
+            "type": "string",
+            "description": "Required. Exact name in `employee_shift` of the firm."
+          },
+          "weeklyOff": {
+            "type": "string",
+            "description": "Required. `Sunday`..`Saturday` or `none` (case-insensitive)."
+          },
+          "modeOfPayment": {
+            "type": "string",
+            "description": "Required. `Cash`, `Cheque`, `Bank Transfer` or `Prepaid Card` (case-insensitive)."
+          },
+          "costCenter": {
+            "type": "string",
+            "description": "Optional. Exact cost centre name of the firm."
+          },
+          "address": {
+            "type": "string",
+            "description": "Optional. Stored as the permanent address."
+          },
+          "city": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "state": {
+            "type": "string",
+            "description": "Optional. Exact name in `state` of the firm."
+          },
+          "country": {
+            "type": "string",
+            "description": "Optional. Exact name in `country` of the firm."
+          },
+          "pincode": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "mobileNo": {
+            "type": "string",
+            "description": "Optional. Must not already be used by another employee (`Mobile No already exists!`)."
+          },
+          "phoneNo": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "emailId": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "dateOfJoining": {
+            "type": "string",
+            "description": "Required. `dd/MM/yyyy`."
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "description": "Optional. `dd/MM/yyyy`."
+          },
+          "dateOfLeaving": {
+            "type": "string",
+            "description": "Optional. `dd/MM/yyyy`."
+          },
+          "placeOfBirth": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "maritialStatus": {
+            "type": "string",
+            "description": "Optional. `Unmarried`, `Married`, `Divorced` or `Widowed` (case-insensitive). Note the spelling of the key."
+          },
+          "religion": {
+            "type": "string",
+            "description": "Read but **never used**: the value is discarded."
+          },
+          "nationality": {
+            "type": "string",
+            "description": "Optional. `Indian` or `International` (case-insensitive)."
+          },
+          "branch": {
+            "type": "string",
+            "description": "Optional. Exact name in `market` of the firm."
+          },
+          "division": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "bloodGroup": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "aadharNo": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "aadharName": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "PAN": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "panName": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "drivingLicence": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "passportNo": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "passportIssueDate": {
+            "type": "string",
+            "description": "Optional. `dd/MM/yyyy`."
+          },
+          "passportExpiryDate": {
+            "type": "string",
+            "description": "Optional. `dd/MM/yyyy` (validated, but the raw string, not the parsed date, is passed on)."
+          },
+          "physicalHandicap": {
+            "type": "string",
+            "description": "Optional. `Yes` or `No` (case-insensitive)."
+          },
+          "mothersMaidenName": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "UAN": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "bankName": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "bankAddress": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "IFSC": {
+            "type": "string",
+            "description": "Read but **never used**: the value is discarded."
+          },
+          "bankAccountNo": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "bankAccountName": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "prePaidCardNo": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "prePaidCardName": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "prePaidCardExpiryDate": {
+            "type": "string",
+            "description": "Optional. `dd/MM/yyyy`."
+          },
+          "prePaidCardRefNo": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "prePaidCardBatchNo": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "pfDeductionLimit": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "esiUpperLimit": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "pfApplicable": {
+            "type": "string",
+            "description": "Optional. `Yes` or `No` (case-insensitive)."
+          },
+          "esiApplicable": {
+            "type": "string",
+            "description": "Optional. `Yes` or `No` (case-insensitive)."
+          },
+          "pfNo": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "esiNo": {
+            "type": "string",
+            "description": "Optional."
+          },
+          "salary": {
+            "type": "string",
+            "description": "Required. Must parse as a number."
+          },
+          "salaryStructure": {
+            "type": "string",
+            "description": "Required. Exact name in `payroll_salary_structure` of the firm."
+          },
+          "perDayWages": {
+            "type": "string",
+            "description": "Optional. `Yes` or `No` (case-insensitive)."
+          },
+          "createdBy": {
+            "type": "string",
+            "description": "Required **only without a Bearer token**: user name of the creating user."
+          },
+          "createdByPassword": {
+            "type": "string",
+            "description": "Required **only without a Bearer token**: that user's password."
+          },
+          "firmName": {
+            "type": "string",
+            "description": "Required **only without a Bearer token**: exact `acc_firm.name`. Ignored when a token is sent."
+          }
+        },
+        "patternProperties": {
+          "salaryComponent\\$.+": {
+            "type": "string",
+            "description": "Value for the salary component named after `salaryComponent$`."
+          }
+        }
+      },
+      "CreateEmployeeResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Employee Created Successfully"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "emp_id"
+              ],
+              "properties": {
+                "emp_id": {
+                  "type": "string",
+                  "description": "New employee id."
+                }
+              }
+            }
+          }
+        }
+      },
+      "CreateEmployeeError": {
+        "type": "object",
+        "description": "Failure envelope. `message` is `System Error` for validation and DB errors, `Error` when the token's mobile number is not a user of the firm. `error` is omitted if the exception had no message.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text. Omitted when the underlying exception message is null."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "System Error",
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

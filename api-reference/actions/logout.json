@@ -1,0 +1,127 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "logout",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `logout`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Log Out",
+        "description": "Removes the caller's entry from the server's single-login session register and writes a logout log entry. POST works the same way: the servlet treats GET and POST alike. No body or extra parameters are read.\n\n**Auth:** ERP JWT (`Authorization` header). No permission string is checked.\n\n**What it does:** validates the token, then looks up the key `<userId>-<firmId>` in the application-wide login register (`SingleLoginManager`, the same register filled by ERP login). If the register is empty, fails with `Session not found`; if the key is missing, fails with `User not found in this session`. Otherwise it removes the key and writes a log row (action `Logout`, text `Logged out at : dd/MM/yyyy HH:mm:ss from IP : <ip>`); a failure to write the log is ignored.\n\n**The JWT is not revoked.** It stays valid until it expires. Looking up the register calls `request.getSession()`, which creates an HTTP session if the request has none.\n\n**Always 200, and success is reported in `error`:** the handler builds a 400 status on failure, but the servlet does not apply it. On success the handler uses the `(message, error, data)` constructor, so the text `Logged out successfully` comes back in the `error` field with `message: \"Success\"`. If the rollback after an error itself throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.logout`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "logout"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "HTTP 200 for both outcomes. Check `message` (`Success` or `Error`), not the presence of `error`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogoutResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Logged out (text is in error)",
+                    "value": {
+                      "error": "Logged out successfully",
+                      "message": "Success"
+                    }
+                  },
+                  "notInRegister": {
+                    "summary": "No login register entry for this user and firm",
+                    "value": {
+                      "error": "Error: User not found in this session",
+                      "message": "Error"
+                    }
+                  },
+                  "emptyRegister": {
+                    "summary": "Login register empty",
+                    "value": {
+                      "error": "Error: Session not found",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Firm & Session"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it. The `Bearer ` prefix is optional: the server strips it if present."
+      }
+    },
+    "schemas": {
+      "LogoutResponse": {
+        "type": "object",
+        "required": [
+          "error",
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success",
+              "Error"
+            ]
+          },
+          "error": {
+            "type": "string",
+            "description": "On success: `Logged out successfully`. On failure: `Error: ` followed by the reason."
+          }
+        }
+      }
+    }
+  }
+}

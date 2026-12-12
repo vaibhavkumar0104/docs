@@ -1,0 +1,253 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AddToPo",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `AddToPo`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Add Item Quantity to Purchase Order",
+        "description": "Legacy integration that adds an item quantity to a Purchase Order, creating the PO if needed.\n\nNo authentication: the servlet branch and handler check no token, session or password. The acting user is looked up by `user_name` only (no password), and the firm by its exact name.\n\nSteps, in order:\n1. Looks up firm (`acc_firm.name`), user (`users.user_name`), PO voucher book (name, in that firm), cost center (name, in that firm), category godown (name, any firm), parses `date` (`dd/MM/yyyy`), looks up the broker named `Direct`, the item by `shortcode` in the firm, and parses `qty`. The first failure returns a one-element array `[{\"ExceptionOrError\": \"...\"}]`.\n2. `item` is split on commas and the loop runs once per part, but every iteration uses the whole `item` value and the same looked-up item: the shortcode lookup in step 1 uses the unsplit string, so a comma-separated list fails with `Error: item not Found !` unless a shortcode literally contains the comma. In practice send one shortcode.\n3. Stock check: sums the item's stock in the firm (all godowns except `Out For Job`, non-Rupee units). If stock >= qty, no PO change is made and the row gets `message` `Item:<item> is in stock(<stock>)`. Otherwise, positive stock is subtracted from qty.\n4. Finds the latest `Purchase_Quotation` for the item dated on or before `date`. None: `message` = `item quotation not Found`. Rate 0: `message` = `item rate not Found`. Otherwise sets `rate`, `supplier`, `supplieraccId`, `qty`.\n5. If an open Purchase_order (status 50) for that supplier ledger exists with the same date, `updatePo` adds the qty to that PO's item and supplier rows (or inserts new rows if the item is not on it) and commits; `posrno` = that PO's serial number, `error` = `false`.\n6. Otherwise a new Purchase Order voucher is inserted per supplier with `DBFirm.insertVoucher` (book `pobook`, cost center, category godown, broker `Direct`, next serial number of the book) and committed; `posrno` = the new serial number, `error` = `false`.\n\nSide effects: inserts or updates `acc_voucher_core`/`acc_voucher_row`/`acc_voucher_row_properties` rows; each PO is committed separately. If inserting a new PO throws, it is rolled back silently and the row keeps `error` = `true` with no message. If `updatePo` fails it returns `error in inserting data in database<exception>` in `ExceptionOrError` and the method returns without calling `rollback`; whether the partial update survives depends on how the closed connection is handled (not determined from code).\n\nResponse: a JSON array printed with `Content-Type: text/html;charset=UTF-8`, status always 200. A missing parameter causes a NullPointerException that is caught; the response is then an array containing the same error object twice.\n\nHandler: `APIServlet.java` → `AddToPo.insertPoFunction`.\n\nPOST with the same query/form parameters also works: the servlet handles GET and POST identically.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AddToPo"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "item",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Item shortcode (`items.shortcode` in the firm). See the description: comma-separated lists do not work."
+          },
+          {
+            "name": "qty",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Quantity required, parsed with `Double.parseDouble`. Not parseable: `Error: <qty> qty not Found !`."
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "PO date, `dd/MM/yyyy` (parsed leniently by `SimpleDateFormat`). Not parseable: `Error: <date> date not Found !`."
+          },
+          {
+            "name": "pobook",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Purchase Order voucher book name in the firm."
+          },
+          {
+            "name": "firm",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Firm name (`acc_firm.name`, exact match)."
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ERP user name (`users.user_name`). Recorded as the voucher's user. No password is checked."
+          },
+          {
+            "name": "costcenter",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Cost center name in the firm."
+          },
+          {
+            "name": "categorygodown",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Category godown name. Anything from the first `?` onward is discarded."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "JSON array. On a lookup or parse failure before the item loop: one object with only `ExceptionOrError`. Otherwise one result object per comma-separated part of `item`.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AddToPoResult"
+                  }
+                },
+                "examples": {
+                  "created": {
+                    "summary": "New PO created",
+                    "value": [
+                      {
+                        "item": "YRN30",
+                        "qty": 150,
+                        "date": "15/03/2025",
+                        "firm": "Demo Textiles",
+                        "poBook": "PO Book",
+                        "costCenter": "Main",
+                        "categoryGodown": "Raw Material",
+                        "posrno": "112",
+                        "supplier": "Shree Yarns",
+                        "supplieraccId": "4581",
+                        "rate": 210.5,
+                        "error": "false",
+                        "message": ""
+                      }
+                    ]
+                  },
+                  "inStock": {
+                    "summary": "Enough stock, no PO change",
+                    "value": [
+                      {
+                        "item": "YRN30",
+                        "qty": 150,
+                        "date": "15/03/2025",
+                        "firm": "Demo Textiles",
+                        "poBook": "PO Book",
+                        "costCenter": "Main",
+                        "categoryGodown": "Raw Material",
+                        "posrno": "",
+                        "supplier": "",
+                        "rate": "",
+                        "error": "true",
+                        "message": "Item:YRN30 is in stock(420)"
+                      }
+                    ]
+                  },
+                  "lookupError": {
+                    "summary": "Firm not found",
+                    "value": [
+                      {
+                        "ExceptionOrError": "Error: Demo Firm not Found !"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Purchase"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AddToPoResult": {
+        "type": "object",
+        "description": "Built by `AddToPo.resultMap` and then modified. Before the item loop starts only `ExceptionOrError` is present.",
+        "properties": {
+          "ExceptionOrError": {
+            "type": "string",
+            "description": "Error text. Lookup errors: `Error: <firm> Firm not Found !`, `Error: <user> User not Found !`, `Error: <pobook> Po Book not Found !`, `Error: <costcenter> CostCenter not Found !`, `Error: <categorygodown> Category Godown not Found !`, `Error: <date> date not Found !`, `Error: Direct brokers not Found !`, `Error: item not Found !`, `Error: <qty> qty not Found !`; also `error in inserting data in database...` and `Error:  some technical issue<message>`."
+          },
+          "item": {
+            "type": "string",
+            "description": "The whole `item` parameter as sent."
+          },
+          "qty": {
+            "type": "number",
+            "description": "Requested qty; replaced by the qty after subtracting stock once a quotation is found."
+          },
+          "date": {
+            "type": "string"
+          },
+          "firm": {
+            "type": "string"
+          },
+          "poBook": {
+            "type": "string"
+          },
+          "costCenter": {
+            "type": "string"
+          },
+          "categoryGodown": {
+            "type": "string"
+          },
+          "posrno": {
+            "type": "string",
+            "description": "PO serial number when the PO was created or updated, else empty string."
+          },
+          "supplier": {
+            "type": "string",
+            "description": "Supplier name(s) from the quotation (comma-joined `group_concat`), else empty string."
+          },
+          "supplieraccId": {
+            "type": "string",
+            "description": "Supplier PO ledger id(s) from the quotation (comma-joined). Present only when a quotation was found."
+          },
+          "rate": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Empty string until a quotation with a non-zero rate is found, then a number."
+          },
+          "error": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "description": "String, not boolean. `false` only when a PO was created or updated."
+          },
+          "message": {
+            "type": "string",
+            "description": "Empty, or `Item:<item> is in stock(<qty>)`, `item rate not Found`, `item quotation not Found`."
+          }
+        }
+      }
+    }
+  }
+}

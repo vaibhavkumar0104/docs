@@ -1,0 +1,340 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getCompletedTakaDetailsForQARequest",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getCompletedTakaDetailsForQARequest`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Completed Takas Of A Lot For QA",
+        "description": "Lists the takas of a lot that are in the `Completed` process stage, for entering QA (meter) results. The result is delivered to a callback URL.\n\n**No authentication.** The servlet and handler check no token, session or secret; anyone who can reach `/APIServlet` can call this action.\n\n**Asynchronous.** The servlet replies at once with `{\"message\":\"Success\",\"data\":\"Success\"}`; the work runs on a new background thread, which then POSTs the result as JSON (`Content-Type: application/json`) to `requestURL` (see the callback). The callback body is `uniqueId` plus `message`, `data` and `error` from the result; on failure `message` is `Error`. The connection is cast to `HttpsURLConnection`, so **only `https://` URLs work**: an `http://` URL, a malformed or missing URL, or a failing endpoint is only logged on the server; there is no retry and the client is never told. The server posts to whatever URL the caller supplies.\n\n**Synchronous checks:** `requestURL`, `uniqueId`, `voucherBookName`, `lotNo`, `firmName` must be non-empty (checked in that order with `optString`, so a JSON `null` passes as the text `null`). The missing-field message is returned as `error` with HTTP 200.\n\n**Background work:** firm by `acc_firm_core.name` (`Invalid firm:<name>`); voucher book by name within the firm (`Invalid voucher book name:<name>`); then every `msp_taka_view` row with that `voucher_book_id` and `lot_label` whose state label is `Completed` (`No Takas found for the above lot!` if none). The connection is set to auto-commit off but only reads.\n\nHandler: `APIServlet.java` → `AppAPI.getCompletedTakaDetailsForQARequest`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getCompletedTakaDetailsForQARequest"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompletedTakaForQARequest"
+              },
+              "example": {
+                "requestURL": "https://client.example.com/erp/callback",
+                "uniqueId": "req-0002",
+                "firmName": "ABC Textiles",
+                "voucherBookName": "Grey Inward",
+                "lotNo": "L-1021"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200: the acknowledgement or a missing-field error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AsyncAck"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "accepted": {
+                    "summary": "Accepted",
+                    "value": {
+                      "message": "Success",
+                      "data": "Success"
+                    }
+                  },
+                  "noUrl": {
+                    "summary": "requestURL missing",
+                    "value": {
+                      "error": "requestURL parameter not passed!",
+                      "message": "Error"
+                    }
+                  },
+                  "noLot": {
+                    "summary": "lotNo missing",
+                    "value": {
+                      "error": "lotNo parameter not passed!",
+                      "message": "Error"
+                    }
+                  },
+                  "noFirm": {
+                    "summary": "firmName missing",
+                    "value": {
+                      "error": "firmName Parameter not passed!",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "callbacks": {
+          "result": {
+            "{$request.body#/requestURL}": {
+              "post": {
+                "summary": "Result delivered to requestURL",
+                "description": "Sent once by the background thread. The server logs the response and ignores it.",
+                "requestBody": {
+                  "required": true,
+                  "content": {
+                    "application/json": {
+                      "schema": {
+                        "$ref": "#/components/schemas/CompletedTakaForQACallback"
+                      },
+                      "examples": {
+                        "success": {
+                          "summary": "Takas",
+                          "value": {
+                            "uniqueId": "req-0002",
+                            "message": "Success",
+                            "data": [
+                              {
+                                "msp_taka_id": "55012",
+                                "Customer": "Shree Fabrics",
+                                "Item": "Rayon 60",
+                                "lot_label": "L-1021",
+                                "TakaNo": "17",
+                                "PartNo": "1",
+                                "InwardQty": "104.00",
+                                "Meter": "102.50",
+                                "Weight": "15.20",
+                                "qa_no": null
+                              }
+                            ]
+                          }
+                        },
+                        "none": {
+                          "summary": "No completed takas",
+                          "value": {
+                            "uniqueId": "req-0002",
+                            "message": "Error",
+                            "error": "No Takas found for the above lot!"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "responses": {
+                  "200": {
+                    "description": "Any response; the server only logs it."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Weaving & Production"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "CompletedTakaForQARequest": {
+        "type": "object",
+        "properties": {
+          "requestURL": {
+            "type": "string",
+            "format": "uri",
+            "description": "HTTPS URL that receives the result."
+          },
+          "uniqueId": {
+            "type": "string",
+            "description": "Correlation id, echoed in the callback."
+          },
+          "firmName": {
+            "type": "string",
+            "description": "`acc_firm_core.name`."
+          },
+          "voucherBookName": {
+            "type": "string",
+            "description": "Inward (lot) voucher book name in that firm."
+          },
+          "lotNo": {
+            "type": "string",
+            "description": "`lot_label`."
+          }
+        },
+        "required": [
+          "requestURL",
+          "uniqueId",
+          "firmName",
+          "voucherBookName",
+          "lotNo"
+        ]
+      },
+      "AsyncAck": {
+        "type": "object",
+        "description": "Immediate acknowledgement. The real result is delivered later to `requestURL` (see the operation description).",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "CompletedTakaForQACallback": {
+        "type": "object",
+        "description": "List of Completed takas, or an error.",
+        "properties": {
+          "uniqueId": {
+            "type": "string",
+            "description": "Echo of the request's `uniqueId`."
+          },
+          "message": {
+            "type": "string",
+            "description": "`Success`, or `Error` when `error` is set."
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "All values are strings or null.",
+              "properties": {
+                "msp_taka_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "Customer": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "Item": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "lot_label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "TakaNo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "PartNo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "InwardQty": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "Meter": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "Weight": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "qa_no": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "error": {
+            "type": "string",
+            "description": "Present only on failure."
+          }
+        },
+        "required": [
+          "uniqueId",
+          "message"
+        ]
+      }
+    }
+  }
+}

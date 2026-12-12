@@ -1,0 +1,101 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MaxIdInVoucherBook",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `MaxIdInVoucherBook`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Next Serial Number of Voucher Book",
+        "description": "Returns the serial number that the next voucher in a voucher book would get. Despite the action name it is not the current maximum: `FirmServiceImpl.getLastSerialNoByBook` returns the highest `serial_num` in the book plus 1 (1 for an empty book). If the book has the `Date Wise Serial Number` property set, it returns today's date-based number instead: the highest serial for today plus 1, or `yyMMdd001` if there is none.\n\nNo authentication: the servlet branch and handler check no token, session or password.\n\nRead-only.\n\nThe response is plain text, not JSON (`Content-Type: text/html;charset=UTF-8`), always status 200. Errors are returned in the same text, after the `Max serial number:` prefix.\n\nHandler: `APIServlet.java` → `MaxIdInVoucherBook.getMaxSerialNoOfBook`.\n\nPOST with the same query/form parameters also works: the servlet handles GET and POST identically.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "MaxIdInVoucherBook"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "firm",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Firm name (`acc_firm.name`, exact match)."
+          },
+          {
+            "name": "voucherbook",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Voucher book name in that firm. Anything from the first `?` onward is discarded. Missing: NullPointerException, reported as `Error:  some technical issue::...`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Plain text: `Max serial number:` followed by the next serial number or an error message.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string",
+                  "pattern": "^Max serial number:"
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "Next serial",
+                    "value": "Max serial number:113"
+                  },
+                  "noFirm": {
+                    "summary": "Firm not found",
+                    "value": "Max serial number:Error: Demo Firm not found!"
+                  },
+                  "noBook": {
+                    "summary": "Book not found",
+                    "value": "Max serial number:Error: Sales Book PO Book not found."
+                  },
+                  "exception": {
+                    "summary": "Other error",
+                    "value": "Max serial number:Error:  some technical issue::null"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Vouchers & Approvals"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {}
+  }
+}

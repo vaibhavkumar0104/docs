@@ -1,0 +1,199 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getitemstockdetailsformobifix",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getitemstockdetailsformobifix`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Item Stock by Item Type",
+        "description": "Returns current stock (closing quantity as of now) per item and unit for the token's firm, limited to item types in `ItemType`.\n\nReads only query parameters; POST works the same because the servlet handles GET and POST identically.\n\n**Auth:** inline JWT check (see the security scheme). No permission check. Read-only.\n\nThe query sums inventory voucher rows (`acc_voucher_row`, `units_id <> 1`) of the firm, excluding items named `Audit` and `In House Consumption`, groups them by item and unit, and returns only rows where item, item type, unit and godown are non-null, `rate > 0` and closing quantity `> 0`. `quantity` is the total across all godowns; `Godown` and `rate` are non-aggregated columns of a grouped query, so MySQL returns the value from an arbitrary underlying row (see report). `ItemType` values are escaped with `SqlSecurity.escapeLiteral`.\n\nHandler: `APIServlet.java` → `AppAPI.getitemstockdetailsformobifix`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getitemstockdetailsformobifix"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "ItemType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated item type names (`item_type.name`). If absent, the response is `{\"message\":\"Item Type not present\"}` with no `data`."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ItemStockResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ItemStockError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Stock rows",
+                    "value": {
+                      "message": "Successfully get Items List",
+                      "data": [
+                        {
+                          "Item": "Bearing 6203",
+                          "Item Type": "Spares",
+                          "unit": "Nos",
+                          "Godown": "Main Store",
+                          "rate": 85.5,
+                          "quantity": 42
+                        }
+                      ]
+                    }
+                  },
+                  "empty": {
+                    "summary": "Nothing in stock",
+                    "value": {
+                      "message": "Data not Found"
+                    }
+                  },
+                  "noItemType": {
+                    "summary": "ItemType absent",
+                    "value": {
+                      "message": "Item Type not present"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "No `Bearer ` token",
+                    "value": {
+                      "error": "Token not found",
+                      "message": "System error occur during get Items List"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Inventory & Stock"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The header must start with `Bearer ` (any other form is treated as no token). Signature and `exp` are checked. Only `companyErpShortCode` is used (firm shortcode); `MobileNumber` is not read and no user lookup is done."
+      }
+    },
+    "schemas": {
+      "ItemStockRow": {
+        "type": "object",
+        "properties": {
+          "Item": {
+            "type": "string"
+          },
+          "Item Type": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "Godown": {
+            "type": "string",
+            "description": "A godown name from one of the grouped rows; not a per-godown breakdown."
+          },
+          "rate": {
+            "type": "number",
+            "description": "`mv_item_properties.rate` from one of the grouped rows (Java float)."
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Closing quantity across all godowns (Java float)."
+          }
+        },
+        "required": [
+          "Item",
+          "Item Type",
+          "unit",
+          "Godown",
+          "rate",
+          "quantity"
+        ]
+      },
+      "ItemStockResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Successfully get Items List`; `Data not Found` (no `data`) when no row passes the filters; `Item Type not present` (no `data`) when `ItemType` is absent."
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemStockRow"
+            }
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
+      "ItemStockError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text."
+          },
+          "message": {
+            "type": "string",
+            "description": "`System error occur during get Items List`, or `Invalid firm.`."
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      }
+    }
+  }
+}

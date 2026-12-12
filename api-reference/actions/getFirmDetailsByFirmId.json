@@ -1,0 +1,287 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getFirmDetailsByFirmId",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getFirmDetailsByFirmId`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Firm Details By Firm Id",
+        "description": "Returns the master details of one firm from `acc_firm_core`, including its logo as Base64 PNG.\n\n**No authentication.** The servlet and handler check no token, session or secret; anyone who can reach `/APIServlet` can call this action.\n\nEvery column is returned as a string; SQL nulls become empty strings. Two keys are misspelled exactly as the SQL aliases them: `inancialyearstarts` and `counyty`.\n\nThe query inner-joins `users` on both `created_by` and `modified_by`, so a firm whose creator or modifier user row is missing is reported as `Invalid Firm`. Unlike most actions in this group, the firm is looked up in `acc_firm_core`, not `acc_firm`.\n\nRead-only. Errors are returned as HTTP 200 with `message: \"Error\"`. The body is read as raw JSON (`readFromJsonObject`); an empty or non-JSON body returns the error envelope, for example `A JSONObject text must begin with '{' at character 0`. Fields read with org.json `getString` (2009 `json.jar`) accept JSON strings or numbers; a JSON `null` is read as the text `\"null\"`. If closing the statement or result set in the handler's `finally` block throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.getFirmDetailsById`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getFirmDetailsByFirmId"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FirmDetailsRequest"
+              },
+              "example": {
+                "firmId": "1"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. Either the success envelope or the error envelope; see the examples.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FirmDetailsResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Firm found",
+                    "value": {
+                      "message": "Success",
+                      "data": {
+                        "name": "ABC Textiles",
+                        "status": "Active",
+                        "address": "Ring Road",
+                        "panno": "AAACA1234A",
+                        "gst_no": "24AAACA1234A1Z5",
+                        "inancialyearstarts": "01/04/2026",
+                        "mailing_name": "ABC Textiles Pvt Ltd",
+                        "city": "Surat",
+                        "state": "Gujarat",
+                        "counyty": "India",
+                        "pin_no": "395002",
+                        "telephone_no": "",
+                        "mobile_no": "9876543210",
+                        "email": "accounts@example.com",
+                        "shortcode": "ABC",
+                        "day_start_time": "08:00:00",
+                        "gst_shortcode": "24",
+                        "created_by": "admin",
+                        "modified_by": "admin",
+                        "created_on": "01/04/2020",
+                        "modified_on": "15/10/2026",
+                        "image": "iVBORw0KGgoAAAANSUhEUgAA..."
+                      }
+                    }
+                  },
+                  "noFirm": {
+                    "summary": "firmId missing",
+                    "value": {
+                      "error": "Firm not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "invalidFirm": {
+                    "summary": "No such firm (or creator/modifier user missing)",
+                    "value": {
+                      "error": "Invalid Firm",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Firm & Session"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "FirmDetailsRequest": {
+        "type": "object",
+        "properties": {
+          "firmId": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Firm id (`acc_firm_core.id`)."
+          }
+        },
+        "required": [
+          "firmId"
+        ]
+      },
+      "FirmDetailsResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "Active",
+                  "Archive"
+                ],
+                "description": "`Active` when `acc_firm_core.status = 1`, otherwise `Archive`."
+              },
+              "address": {
+                "type": "string"
+              },
+              "panno": {
+                "type": "string"
+              },
+              "gst_no": {
+                "type": "string"
+              },
+              "inancialyearstarts": {
+                "type": "string",
+                "description": "Financial year start, `dd/MM/yyyy`. The key is misspelled in the SQL alias (missing `f`)."
+              },
+              "mailing_name": {
+                "type": "string"
+              },
+              "city": {
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              },
+              "counyty": {
+                "type": "string",
+                "description": "Country name. The key is misspelled in the SQL alias."
+              },
+              "pin_no": {
+                "type": "string"
+              },
+              "telephone_no": {
+                "type": "string"
+              },
+              "mobile_no": {
+                "type": "string"
+              },
+              "email": {
+                "type": "string"
+              },
+              "shortcode": {
+                "type": "string"
+              },
+              "day_start_time": {
+                "type": "string"
+              },
+              "gst_shortcode": {
+                "type": "string"
+              },
+              "created_by": {
+                "type": "string",
+                "description": "User name of `created_by`."
+              },
+              "modified_by": {
+                "type": "string",
+                "description": "User name of `modified_by`."
+              },
+              "created_on": {
+                "type": "string",
+                "description": "`dd/MM/yyyy`."
+              },
+              "modified_on": {
+                "type": "string",
+                "description": "`dd/MM/yyyy`."
+              },
+              "image": {
+                "type": "string",
+                "description": "Firm logo from `uploads.file`, re-encoded as PNG and Base64-encoded (no `data:` prefix). Empty string when there is no upload or the blob is not a readable image."
+              }
+            },
+            "required": [
+              "name",
+              "status",
+              "address",
+              "panno",
+              "gst_no",
+              "inancialyearstarts",
+              "mailing_name",
+              "city",
+              "state",
+              "counyty",
+              "pin_no",
+              "telephone_no",
+              "mobile_no",
+              "email",
+              "shortcode",
+              "day_start_time",
+              "gst_shortcode",
+              "created_by",
+              "modified_by",
+              "created_on",
+              "modified_on",
+              "image"
+            ]
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

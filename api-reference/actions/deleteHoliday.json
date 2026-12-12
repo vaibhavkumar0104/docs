@@ -1,0 +1,173 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "deleteHoliday",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `deleteHoliday`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Delete Holidays",
+        "description": "**Auth:** ERP JWT (`Authorization` header). No permission string is checked.\n\n**Always 200:** the servlet does not set a status for this action, so errors are returned with HTTP 200 and an `error` field.\n\nDeletes the listed holidays of the firm in the token. For each `holidayId`, in order: the holiday must exist in `holidays` for this firm; then the generic master delete (`MasterServiceImpl.deleteRecord`, master type `holidays`) deletes its `master_properties` rows, its `employee_shift_holidays` rows and the `holidays` row.\n\n**Committed one by one:** each holiday is committed as soon as it is deleted. If a later entry fails, the earlier ones stay deleted and the response is still an error.\n\nA database error inside the delete (for example a foreign-key violation) is reported only as `exist`. If the rollback after an error itself throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.deleteHoliday` → `MasterServiceImpl.deleteRecord`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "deleteHoliday"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteHolidayRequest"
+              },
+              "example": {
+                "holiday": [
+                  {
+                    "holidayId": 31
+                  },
+                  {
+                    "holidayId": 32
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HTTP 200 for both outcomes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteHolidayResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Deleted",
+                    "value": {
+                      "message": "Holidays deleted successfully"
+                    }
+                  },
+                  "notInFirm": {
+                    "summary": "A holidayId is not in this firm",
+                    "value": {
+                      "error": "One or more holiday IDs are not present in this firm.",
+                      "message": "Error"
+                    }
+                  },
+                  "empty": {
+                    "summary": "holiday array missing or empty",
+                    "value": {
+                      "error": "Holiday details not found or is empty.",
+                      "message": "Error"
+                    }
+                  },
+                  "dbError": {
+                    "summary": "Database error during delete",
+                    "value": {
+                      "error": "exist",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "HR - Setup"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it. The `Bearer ` prefix is optional: the server strips it if present."
+      }
+    },
+    "schemas": {
+      "DeleteHolidayRequest": {
+        "type": "object",
+        "required": [
+          "holiday"
+        ],
+        "properties": {
+          "holiday": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "holidayId"
+              ],
+              "properties": {
+                "holidayId": {
+                  "type": "integer",
+                  "description": "Holiday ID (`holidays.id`) in the token's firm. Numeric strings are accepted."
+                }
+              }
+            }
+          }
+        }
+      },
+      "DeleteHolidayResponse": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Holidays deleted successfully` on success, `Error` on failure."
+          },
+          "error": {
+            "type": "string",
+            "description": "Present only on failure (absent when the failure has no message, see examples)."
+          }
+        }
+      }
+    }
+  }
+}

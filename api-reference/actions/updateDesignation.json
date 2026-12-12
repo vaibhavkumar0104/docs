@@ -1,0 +1,193 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "updateDesignation",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `updateDesignation`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Update Designations",
+        "description": "**Auth:** ERP JWT (`Authorization` header). No permission string is checked.\n\n**Always 200:** the servlet does not set a status for this action, so errors are returned with HTTP 200 and an `error` field.\n\nUpdates one or more designations. For each entry, in order:\n1. `designationId` must be present and exist in `designation` (**any firm**: the existence check has no firm filter).\n2. Fails if any employee of the token's firm has that designation: designations in use cannot be updated.\n3. `name` must be non-blank and must not match **any** designation of the firm, including the one being updated. `shortcode` is checked the same way. So both `name` and `shortcode` must change on every update; resending the current values fails.\n4. `status` must be present (integer, not range-checked).\n5. `gradeName`, if non-empty, must be a value in `static_lookup_master` with `master_type = 'Employee Grade'` for the firm; it becomes `grade_id`. If omitted or empty, `grade_id` is set to NULL.\n\nThen sets `name`, `shortcode`, `grade_id`, `status`, `modified_by` (token user), `modified_on`, and both `firmid` and `firm_id` to the token's firm. Because of step 1, a designation of another firm can be updated and moved into the caller's firm.\n\n**Transaction:** all entries are committed together at the end; any failure rolls back all of them. If the rollback after an error itself throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.updateDesignation`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "updateDesignation"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDesignationRequest"
+              },
+              "example": {
+                "designation": [
+                  {
+                    "designationId": 14,
+                    "name": "Senior Weaver",
+                    "shortcode": "SWV",
+                    "status": 1,
+                    "gradeName": "G2"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HTTP 200 for both outcomes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateDesignationResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Updated",
+                    "value": {
+                      "message": "Designation updated successfully"
+                    }
+                  },
+                  "nameExists": {
+                    "summary": "Name already used in the firm (also when unchanged)",
+                    "value": {
+                      "error": "A designation with this name already exists.",
+                      "message": "Error"
+                    }
+                  },
+                  "inUse": {
+                    "summary": "Assigned to an employee",
+                    "value": {
+                      "error": "Cannot update this Designation as it is already assigned to one or more Employees",
+                      "message": "Error"
+                    }
+                  },
+                  "badGrade": {
+                    "summary": "Unknown grade",
+                    "value": {
+                      "error": "Invalid grade name 'G9' !",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "HR - Setup"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it. The `Bearer ` prefix is optional: the server strips it if present."
+      }
+    },
+    "schemas": {
+      "UpdateDesignationRequest": {
+        "type": "object",
+        "required": [
+          "designation"
+        ],
+        "properties": {
+          "designation": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "designationId",
+                "name",
+                "shortcode",
+                "status"
+              ],
+              "properties": {
+                "designationId": {
+                  "type": "integer",
+                  "description": "Designation ID (`designation.id`)."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "New name. Must not already exist in the firm (including on this designation)."
+                },
+                "shortcode": {
+                  "type": "string",
+                  "description": "New shortcode. Must not already exist in the firm (including on this designation)."
+                },
+                "status": {
+                  "type": "integer",
+                  "description": "Stored in `designation.status`. Not validated; numeric strings accepted."
+                },
+                "gradeName": {
+                  "type": "string",
+                  "description": "Optional `Employee Grade` lookup value. Omitted or empty clears the grade."
+                }
+              }
+            }
+          }
+        }
+      },
+      "UpdateDesignationResponse": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Designation updated successfully` on success, `Error` on failure."
+          },
+          "error": {
+            "type": "string",
+            "description": "Present only on failure (absent when the failure has no message, see examples)."
+          }
+        }
+      }
+    }
+  }
+}

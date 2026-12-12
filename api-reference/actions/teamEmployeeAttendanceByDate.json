@@ -1,0 +1,228 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "teamEmployeeAttendanceByDate",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `teamEmployeeAttendanceByDate`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Firm Attendance For One Date",
+        "description": "Returns the first IN punch, last OUT punch and leave-type status on one date for **every employee of the firm** that has a punch or an attendance row that day. Despite the action name, the result is not limited to the caller's team: it is filtered only by firm.\n\n**Authentication:** a JWT in the body field `Token` (not the `Authorization` header, so no OpenAPI security scheme applies). The token is verified (`AuthServiceImpl.validateJWTTokenExpiry`) and must carry `companyErpShortCode`; the firm is the `acc_firm_core` row with that `shortcode`. `MobileNumber` is not read and no permission is checked, so any valid token of the firm returns the whole firm's attendance.\n\nEmployees with no punch and no attendance row that day do not appear. Employee status (Active/Left) is not filtered. `id` and `emp_code` are selected in SQL but not returned.\n\nRead-only. Errors are returned as HTTP 200 with `message: \"Error\"`. The body is read as raw JSON (`readFromJsonObject`); an empty or non-JSON body returns the error envelope, for example `A JSONObject text must begin with '{' at character 0`. If closing the statement or result set in the handler's `finally` block throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.getTeamEmployeeAttendanceByDate`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "teamEmployeeAttendanceByDate"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeamEmployeeAttendanceByDateRequest"
+              },
+              "example": {
+                "Token": "eyJhbGciOiJIUzI1NiJ9.eyJjb21wYW55RXJwU2hvcnRDb2RlIjoiQUJDIiwiZXhwIjoxNzk5OTk5OTk5fQ.sig",
+                "Date": "01/11/2026"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200. Either the success envelope or the error envelope; see the examples.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/TeamEmployeeAttendanceByDateResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Firm attendance",
+                    "value": {
+                      "message": "Success",
+                      "data": [
+                        {
+                          "name": "Ramesh Patel",
+                          "date": "01/11/2026",
+                          "in": "01/11/2026 09:02",
+                          "out": "01/11/2026 18:10",
+                          "status": null
+                        },
+                        {
+                          "name": "Suresh ",
+                          "date": "01/11/2026",
+                          "in": "",
+                          "out": "",
+                          "status": "CL"
+                        }
+                      ]
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Token missing or empty",
+                    "value": {
+                      "error": "Error : Token parameter not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "noDate": {
+                    "summary": "Date missing",
+                    "value": {
+                      "error": "Error : JSONObject[\"Date\"] not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "expired": {
+                    "summary": "Token expired",
+                    "value": {
+                      "error": "Error : Token is expired ! ",
+                      "message": "Error"
+                    }
+                  },
+                  "noData": {
+                    "summary": "Nobody has data that day",
+                    "value": {
+                      "error": "Data not found",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "HR - Attendance"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "TeamEmployeeAttendanceByDateRequest": {
+        "type": "object",
+        "properties": {
+          "Token": {
+            "type": "string",
+            "description": "ERP JWT, sent **in the body**, not in the `Authorization` header. Verified with the HMAC secret hard-coded in `AuthServiceImpl`; `exp` must not be in the past. No `Bearer ` prefix is stripped."
+          },
+          "Date": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`, parsed leniently. Capital `D`."
+          }
+        },
+        "required": [
+          "Token",
+          "Date"
+        ]
+      },
+      "TeamEmployeeAttendanceByDateResponse": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "description": "One entry per employee with data that day, ordered by employee id.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "`name` + space + `secondName` (empty when null)."
+                },
+                "date": {
+                  "type": "string",
+                  "description": "`dd/MM/yyyy`."
+                },
+                "in": {
+                  "type": "string",
+                  "description": "Earliest IN punch, `dd/MM/yyyy HH:mm`, or empty string."
+                },
+                "out": {
+                  "type": "string",
+                  "description": "Latest OUT punch, `dd/MM/yyyy HH:mm`, or empty string."
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "`leave_type.shortcode`, or `null` when the employee only has punches."
+                }
+              },
+              "required": [
+                "name",
+                "date",
+                "in",
+                "out",
+                "status"
+              ]
+            }
+          }
+        },
+        "required": [
+          "message",
+          "data"
+        ]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Error envelope printed by `proccessResponse`. Sent with HTTP 200: the servlet never sets an error status for this action. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "The exception message. Omitted when the exception has no message (for example a `NullPointerException` on Java 8)."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

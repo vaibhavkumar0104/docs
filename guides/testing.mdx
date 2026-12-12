@@ -1,0 +1,38 @@
+---
+title: 'Testing APIs'
+description: 'Send requests to the ERP from the API reference with Try it'
+---
+
+Every page in the **API reference** tab has a **Try it** button that sends a real request to an ERP server and shows the response.
+
+## Enter your ERP URL
+
+There is no fixed server: you type the ERP address yourself.
+
+1. Open any API page in the **API reference** tab and click **Try it**.
+2. In the panel that opens, find the **Server** section and the **baseUrl** field.
+3. Replace the placeholder `https://your-erp-host/erp` with your ERP's address, without a trailing slash. To change or remove it, edit or clear the field.
+4. Fill in the other fields and click **Send**.
+
+The request is sent to `<baseUrl>/APIServlet?action=<action>`, and the cURL example on the right updates to match.
+
+## Which servers work
+
+Try it sends requests through Mintlify's playground proxy, which only allows **public `https://` addresses**. It refuses:
+
+- `http://` addresses
+- private network addresses such as `192.168.x.x`, `10.x.x.x`, `172.16–31.x.x` and `127.0.0.1`/`localhost`
+
+So an ERP on your local network or on plain `http://` **cannot** be tested with Try it, on the published site or in `mint dev`. To test it, use the **cURL** example shown on each page from a machine on the same network, or a tool such as Postman.
+
+## Authentication
+
+Each API page lists what it needs under **Authorizations**:
+
+- **bearerAuth**: an ERP JWT, sent as `Authorization: Bearer <token>`.
+- **adminSecret** (`createFirm` only): the `admin.api.secret` value from the ERP's `server.properties`.
+- **None**: many APIs check no token; the firm and user come from fields in the request body.
+
+<Warning>
+  Try it sends **real requests**. Actions that create, approve or delete data, such as `createFirm`, `voucherApproveReject` or `deleteLatestPunch`, change the ERP you point them at. Test write actions on a test firm, never on production data.
+</Warning>

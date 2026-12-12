@@ -1,0 +1,412 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "creatematerialissuewithRequisition",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `creatematerialissuewithRequisition`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Create Material Issue (Requisition or Legacy)",
+        "description": "Creates material issue vouchers. The handler class is `APICreateMaterialIssueWithoutRequisition`, and it has **two unrelated modes selected by the `Authorization` header**:\n\n**1. Token mode** (header starts with `Bearer `): issues the full pending quantity of one requisition. Body fields `VoucherBook`, `Godown`, `Requstionserialno` (spelled this way). The token is only decoded with `getDetailsMapFromJWTToken`: the signature is checked but **expiry is not**, and a token with a bad signature yields an error whose text is `null`. The firm comes from `companyErpShortCode`; the user is found by `users.CONTACT_NO = MobileNumber` with no firm filter. The requisition voucher book is found by `shortcode` with no firm filter. For every requisition row returned by `FirmServiceImpl.getRequistionUsingSerialNumAndBook` the issue quantity is that row's `pendingqty`; employee, for-usage-of, machine and `TaskID` are copied from the requisition. One `Material_Issue_With_Requisition` voucher is inserted, dated now, cost center `Not Defined`, godown from `Godown` (or the voucher book's `default_godown` when `Godown` is an empty string) and category godown from the voucher book's `default_category_godown` when the `Category Godown` setting is true, else `Default`.\n\n**2. Legacy mode** (no `Bearer ` header): **no authentication at all**. Body has `firm` (firm name), `user` (`USER_NAME`, any firm) and a `vouchers` array. Each voucher is validated and inserted separately as a `Material_Issue_Without_Requisition` voucher (despite the action name); one failing voucher does not stop the others. `for_usage_of` values not found in `static_lookup_master` are inserted there on the fly, outside the voucher transaction.\n\nVoucher insertion goes through `FirmServiceImpl.insertVoucher`, which uses its own connection and transaction.\n\n**Response shape:** always `{\"Response\": [...]}` (not the usual `message`/`data` wrapper), one element per voucher (token mode: one element). Success elements are `{\"success\", \"data\": {\"Voucher_book\", \"Serial_no\"}}`; failure elements are `{\"error\"}` (token mode), `{\"error\", \"voucher\"}` (legacy per-voucher) or `{\"error\", \"data\"}` (failure before any voucher, `data` echoes the parsed body or is `null`). Always HTTP 200.\n\nHandler: `APIServlet.java` → `APICreateMaterialIssueWithoutRequisition.createMaterialIssueWithoutRequisition`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "creatematerialissuewithRequisition"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/TokenModeRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/LegacyModeRequest"
+                  }
+                ]
+              },
+              "examples": {
+                "tokenMode": {
+                  "summary": "Token mode: issue a requisition",
+                  "value": {
+                    "VoucherBook": "Material Issue",
+                    "Godown": "Main Store",
+                    "Requstionserialno": "REQ-125"
+                  }
+                },
+                "legacyMode": {
+                  "summary": "Legacy mode (no Authorization header)",
+                  "value": {
+                    "firm": "Demo Textiles",
+                    "user": "storekeeper",
+                    "vouchers": [
+                      {
+                        "date": "12/12/2026",
+                        "voucher_book": "Material Issue WR",
+                        "godown": "Main Store",
+                        "employee": "E104-Ramesh",
+                        "remark": "Line 3 maintenance",
+                        "rows": [
+                          {
+                            "item": "Bearing 6203",
+                            "quantity": "2",
+                            "row_remark": "Loom 14"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200 with a `Response` array.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Voucher created",
+                    "value": {
+                      "Response": [
+                        {
+                          "success": "Serial No : 57 has been Successfully Inserted.",
+                          "data": {
+                            "Voucher_book": "Material Issue",
+                            "Serial_no": 57
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "tokenModeError": {
+                    "summary": "Token mode failure",
+                    "value": {
+                      "Response": [
+                        {
+                          "error": "There is no Requisition found for the given Serial_num."
+                        }
+                      ]
+                    }
+                  },
+                  "legacyVoucherError": {
+                    "summary": "Legacy mode, one voucher failed",
+                    "value": {
+                      "Response": [
+                        {
+                          "error": "Invalid item name: Bearing 6204",
+                          "voucher": {
+                            "date": "12/12/2026",
+                            "voucher_book": "Material Issue WR",
+                            "employee": "E104-Ramesh",
+                            "rows": [
+                              {
+                                "item": "Bearing 6204",
+                                "quantity": "2"
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "legacyTopLevelError": {
+                    "summary": "Legacy mode, failure before vouchers",
+                    "value": {
+                      "Response": [
+                        {
+                          "error": "Invalid firm name",
+                          "data": {
+                            "firm": "Demo",
+                            "user": "storekeeper",
+                            "vouchers": []
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Requisition & Material Issue"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Optional. When the header starts with `Bearer `, token mode is used: the JWT signature is verified but `exp` is not checked. Token must carry `companyErpShortCode` and `MobileNumber`. Without the header the legacy, unauthenticated mode runs."
+      }
+    },
+    "schemas": {
+      "TokenModeRequest": {
+        "type": "object",
+        "title": "Token mode",
+        "properties": {
+          "VoucherBook": {
+            "type": "string",
+            "description": "Material issue voucher book name in the token's firm."
+          },
+          "Godown": {
+            "type": "string",
+            "description": "Godown name. The key is required; an empty string falls back to the voucher book's `default_godown`. Concatenated into SQL (see report)."
+          },
+          "Requstionserialno": {
+            "type": "string",
+            "description": "Requisition number as `<voucher book shortcode>-<serial>`, e.g. `REQ-125`. Serial must be a positive integer."
+          }
+        },
+        "required": [
+          "VoucherBook",
+          "Godown",
+          "Requstionserialno"
+        ]
+      },
+      "LegacyModeRequest": {
+        "type": "object",
+        "title": "Legacy mode (no token)",
+        "properties": {
+          "firm": {
+            "type": "string",
+            "description": "Firm name (`acc_firm.name`). Concatenated into SQL unescaped."
+          },
+          "user": {
+            "type": "string",
+            "description": "`users.USER_NAME`; not scoped to the firm and no password is checked."
+          },
+          "vouchers": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/LegacyVoucher"
+            }
+          }
+        },
+        "required": [
+          "firm",
+          "user",
+          "vouchers"
+        ]
+      },
+      "LegacyVoucher": {
+        "type": "object",
+        "description": "At least one of `employee`, `batch_no`, `supplier`, `machine`, `for_usage_of` must be non-empty.",
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`. Checked against the `Set from voucher date period` / `Set to voucher date period` settings when set."
+          },
+          "voucher_book": {
+            "type": "string",
+            "description": "Voucher book name in the firm."
+          },
+          "rows": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/LegacyRow"
+            }
+          },
+          "ref_no": {
+            "type": "string"
+          },
+          "indent_no": {
+            "type": "string"
+          },
+          "godown": {
+            "type": "string",
+            "description": "Godown name; when absent or empty, the voucher book's `default_godown` is used. Concatenated into SQL unescaped."
+          },
+          "category_godown": {
+            "type": "string",
+            "description": "Required (read with `getString`) only when the `Category Godown` setting is `true`; otherwise ignored and `Default` is used."
+          },
+          "cost_center": {
+            "type": "string",
+            "description": "Cost center name; default `Not Defined`."
+          },
+          "remark": {
+            "type": "string",
+            "description": "When the `Add Ref_no to remark` setting is true, `(RefNo:<ref_no>)` is appended; if `ref_no` is absent the remark is replaced by `(RefNo:null)`."
+          },
+          "employee": {
+            "type": "string",
+            "description": "`<emp_code>-<anything>`; must contain `-`. The part before the first `-` is looked up as `employee.emp_code`."
+          },
+          "batch_no": {
+            "type": "string",
+            "description": "Requires `work_center` to be present."
+          },
+          "work_center": {
+            "type": "string"
+          },
+          "machine_type": {
+            "type": "string",
+            "default": "Dyeing",
+            "description": "Selects the machine table: `Knitting`, `Weaving`, `Warping`, `TFO`, `Sizing`, `Beaming`, anything else → `machine`. `Job Work` additionally requires `customer` and `SO_tag`. Not validated against a list."
+          },
+          "machine": {
+            "type": "string",
+            "description": "Machine name or machine number depending on `machine_type`."
+          },
+          "customer": {
+            "type": "string",
+            "description": "Required when `machine_type` is `Job Work` (case-insensitive)."
+          },
+          "SO_tag": {
+            "type": "string",
+            "description": "Required when `machine_type` is `Job Work`."
+          },
+          "supplier": {
+            "type": "string"
+          },
+          "for_usage_of": {
+            "type": "string",
+            "description": "Created in `static_lookup_master` if it does not exist."
+          }
+        },
+        "required": [
+          "date",
+          "voucher_book",
+          "rows"
+        ]
+      },
+      "LegacyRow": {
+        "type": "object",
+        "properties": {
+          "item": {
+            "type": "string",
+            "description": "Item name; must be active (`status = 1`) in `issuerelateditem_view`."
+          },
+          "quantity": {
+            "type": "string",
+            "description": "Positive number as a string (non-string JSON values are converted with `toString()`)."
+          },
+          "rate": {
+            "type": "string",
+            "description": "Required only when the `Show Rate Column in Issue & InventoryJV` setting is `true`; amount = quantity × rate."
+          },
+          "p1": {
+            "type": "string",
+            "description": "Item property value from `static_lookup_master`."
+          },
+          "p2": {
+            "type": "string"
+          },
+          "p3": {
+            "type": "string"
+          },
+          "row_remark": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "quantity"
+        ]
+      },
+      "IssueResultItem": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "string",
+            "description": "`Serial No : <n> has been Successfully Inserted.`"
+          },
+          "data": {
+            "description": "On success: voucher book and serial. On a failure before any voucher was processed: the parsed request body, or `null` if the body could not be parsed.",
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "Voucher_book": {
+                    "type": "string"
+                  },
+                  "Serial_no": {
+                    "type": "integer"
+                  }
+                }
+              },
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Exception message; can be `null` (for example on an invalid token signature in token mode)."
+          },
+          "voucher": {
+            "type": "object",
+            "description": "Legacy mode only: the voucher object that failed."
+          }
+        }
+      },
+      "IssueResponse": {
+        "type": "object",
+        "properties": {
+          "Response": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueResultItem"
+            }
+          }
+        },
+        "required": [
+          "Response"
+        ]
+      }
+    }
+  }
+}

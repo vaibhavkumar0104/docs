@@ -1,0 +1,262 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appSaveVoucherOfGreigeInwardRequest",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appSaveVoucherOfGreigeInwardRequest`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Save Greige Inward Voucher Asynchronously",
+        "description": "Asynchronous variant of `appSaveVoucherOfGreigeInward`. The handler copies the body fields into a map, starts a background thread, and immediately returns `{\"message\": \"Success\", \"data\": \"Success\"}`, **before any validation**. The success response therefore does not mean the voucher was saved.\n\nThe background thread runs the same save as `appSaveVoucherOfGreigeInward` and then POSTs a JSON callback to `requestURL` (`Content-Type: application/json`): `{\"uniqueId\", \"message\", \"data\"}` on success, or `{\"uniqueId\", \"message\": \"Error\", \"error\"}` on failure (`error` = `Error in Saving Greige_Inward Voucher !` if the save returned nothing). The callback response is only logged; there is no retry.\n\nNo token: the acting user is identified by `registeredMobileNumber` or `userName` in the body only (no password). The server makes an outbound request to any caller-supplied URL.\n\nBody parsing: required fields are read one after another inside a `try` whose exceptions are ignored, starting with `requestURL`. A missing field stops parsing at that point, so it and every later field (including `userName`, `registeredMobileNumber`, `startMeter`, `stopMeter`) are treated as null. The save step then fails with a NullPointerException, reported as `Error <message>` (the message text depends on the JVM).\n\nIf `requestURL` or `uniqueId` is missing, no field is read at all: the client still gets `Success`, the save fails, and no callback can be sent.\n\nValidation and save (`AppAPI.saveVoucherOfGreigeInward(LinkedHashMap)`): looks up firm, voucher book, warp and weft wastage books, design item `<designNo>-Greige`, the `Greige` colour, the user (by `registeredMobileNumber` or `userName`), and the machine; checks RPM is an integer, `startMeter < stopMeter`, `doff` is `true` when `isLastDoff`, the book's default godown, Shift IC, shift and operator, a non-empty `rollNo` and `rollMeter > 0`, and that every roll starts with `<machineNo>-`. Weight per roll = `rollMeter * gsm * (weaving_width / 39.370) / 1000` from the design master.\n\nSide effects: inserts a row in `mv_folding_process` as a per-machine lock (if that insert fails: `Production Voucher is in process for this machine.`), inserts a `Greige_Inward` voucher dated now via `WeavingServiceImpl.insertVoucher`, then deletes the lock row. When `isLastDoff` is true and wastage rows exist, it also saves warp/weft wastage vouchers via `WeavingServiceImpl.saveWarpWeftWastage`. The wastage save is separate from the greige voucher: if it fails the greige voucher stays and the response is still the success message, with `Last doffing is not done` appended. Success messages contain HTML `<br>` tags.\n\nResponse is JSON printed with `Content-Type: text/html;charset=UTF-8` (the branch does not set a JSON content type). Status is always 200; errors are reported in the body. The only error the client can receive directly is an unparseable body (`{\"error\": <parser message>, \"message\": \"Error\"}`).\n\nHandler: `APIServlet.java` → `AppAPI.saveVoucherOfGreigeInwardRequest`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appSaveVoucherOfGreigeInwardRequest"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GreigeInwardAsyncRequest"
+              },
+              "example": {
+                "requestURL": "https://example.com/erp-callback",
+                "uniqueId": "req-20250313-0001",
+                "firmName": "Demo Textiles",
+                "voucherBookName": "Greige Inward",
+                "rollMeter": "112.5",
+                "rollNo": "M12-57",
+                "machineNo": "M12",
+                "designNo": "D-1045",
+                "doff": "true",
+                "isLastDoff": "false",
+                "warpBookName": "Warp Wastage",
+                "weftBookName": "Weft Wastage",
+                "autoWastageType": "Both",
+                "rpm": "320",
+                "registeredMobileNumber": "9876543210",
+                "startMeter": "0",
+                "stopMeter": "112.5"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Accepted (always `Success` once the body parses), or a body parse error.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/AcceptedResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ]
+                },
+                "examples": {
+                  "accepted": {
+                    "summary": "Accepted",
+                    "value": {
+                      "message": "Success",
+                      "data": "Success"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Weaving & Production"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "GreigeInwardAsyncRequest": {
+        "type": "object",
+        "required": [
+          "requestURL",
+          "uniqueId",
+          "firmName",
+          "voucherBookName",
+          "rollMeter",
+          "rollNo",
+          "machineNo",
+          "designNo",
+          "doff",
+          "isLastDoff",
+          "warpBookName",
+          "weftBookName",
+          "autoWastageType",
+          "rpm"
+        ],
+        "properties": {
+          "requestURL": {
+            "type": "string",
+            "description": "HTTPS URL that the server POSTs the result to when the save finishes. The server opens it with `HttpsURLConnection`; an `http://` URL causes a ClassCastException in the background thread, so no callback is sent (the voucher is still saved)."
+          },
+          "uniqueId": {
+            "type": "string",
+            "description": "Caller's correlation id, echoed in the callback."
+          },
+          "firmName": {
+            "type": "string",
+            "description": "Firm name (`acc_firm_core.name`)."
+          },
+          "voucherBookName": {
+            "type": "string",
+            "description": "Greige Inward voucher book name in the firm. Its default properties must supply `godown`, `Shift_IC`, `operator_name` (and `Shift` when `shift` is not sent)."
+          },
+          "rollMeter": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Meters per roll, parsed with `Double.parseDouble`; must be > 0."
+          },
+          "rollNo": {
+            "type": "string",
+            "description": "Comma-separated roll numbers; each must start with `<machineNo>-` (case-insensitive). One voucher row per roll, each with `rollMeter` meters."
+          },
+          "machineNo": {
+            "type": "string",
+            "description": "Weaving machine name in the firm."
+          },
+          "designNo": {
+            "type": "string",
+            "description": "Design name; the item `<designNo>-Greige` must exist."
+          },
+          "doff": {
+            "type": "string",
+            "description": "`true` (case-insensitive) marks the rows as doffed, with the server's current time as doff time. Any other value: not doffed."
+          },
+          "isLastDoff": {
+            "type": [
+              "boolean",
+              "string"
+            ],
+            "description": "`Boolean.parseBoolean`: only `true` (case-insensitive) is true. When true, `doff` must be `true`, and after saving the voucher the server also posts auto-wastage vouchers."
+          },
+          "warpBookName": {
+            "type": "string",
+            "description": "Warp wastage voucher book name in the firm. Required even when `isLastDoff` is false."
+          },
+          "weftBookName": {
+            "type": "string",
+            "description": "Weft wastage voucher book name in the firm. Required even when `isLastDoff` is false."
+          },
+          "autoWastageType": {
+            "type": "string",
+            "description": "Which wastage rows to post on last doff: `Warp`, `Weft` (case-insensitive), anything else = both. Not validated."
+          },
+          "rpm": {
+            "type": [
+              "integer",
+              "string"
+            ],
+            "description": "Must parse as an integer (`RPM Should be Integer :<rpm>`). Stored as sent."
+          },
+          "shift": {
+            "type": "string",
+            "description": "Optional shift name. When absent, the book's default `Shift` is used."
+          },
+          "userName": {
+            "type": "string",
+            "description": "ERP user name. One of `registeredMobileNumber` or `userName` is required; `registeredMobileNumber` wins when both are sent."
+          },
+          "registeredMobileNumber": {
+            "type": "string",
+            "description": "User's registered contact number in the firm."
+          },
+          "startMeter": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Optional, default `0.0`. Must be less than `stopMeter`."
+          },
+          "stopMeter": {
+            "type": [
+              "number",
+              "string"
+            ],
+            "description": "Optional, default `rollMeter`."
+          }
+        }
+      },
+      "AcceptedResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "description": "Printed by `APIServlet.proccessResponse`. `data` and `path` are null and therefore omitted.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      }
+    }
+  }
+}

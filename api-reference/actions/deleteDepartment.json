@@ -1,0 +1,170 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "deleteDepartment",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `deleteDepartment`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Delete Departments",
+        "description": "**Auth:** ERP JWT (`Authorization` header). No permission string is checked.\n\n**Always 200:** the servlet does not set a status for this action, so errors are returned with HTTP 200 and an `error` field.\n\nDeletes the listed employee departments of the firm in the token. For each `empDepartmentId`, in order: the department must exist in `employee_department` for this firm; no employee of the firm may be in it; then the generic master delete (`MasterServiceImpl.deleteRecord`, master type `employee_department`) deletes its `master_properties` rows and the `employee_department` row.\n\n**Committed one by one:** each department is committed as soon as it is deleted; if a later entry fails, the earlier ones stay deleted.\n\nA database error inside the delete (for example a foreign-key violation) is reported only as `exist`. If the rollback after an error itself throws, the exception escapes to the servlet and the client gets HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.deleteDepartment` → `MasterServiceImpl.deleteRecord`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "deleteDepartment"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteDepartmentRequest"
+              },
+              "example": {
+                "department": [
+                  {
+                    "empDepartmentId": 7
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HTTP 200 for both outcomes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteDepartmentResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Deleted",
+                    "value": {
+                      "message": "Department deleted successfully"
+                    }
+                  },
+                  "notFound": {
+                    "summary": "Not a department of this firm",
+                    "value": {
+                      "error": "One or more departments are not present in the database",
+                      "message": "Error"
+                    }
+                  },
+                  "inUse": {
+                    "summary": "Employees in the department",
+                    "value": {
+                      "error": "Department ID 7 is assigned to one or more employees and cannot be deleted.",
+                      "message": "Error"
+                    }
+                  },
+                  "dbError": {
+                    "summary": "Database error during delete",
+                    "value": {
+                      "error": "exist",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "HR - Setup"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it. The `Bearer ` prefix is optional: the server strips it if present."
+      }
+    },
+    "schemas": {
+      "DeleteDepartmentRequest": {
+        "type": "object",
+        "required": [
+          "department"
+        ],
+        "properties": {
+          "department": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "empDepartmentId"
+              ],
+              "properties": {
+                "empDepartmentId": {
+                  "type": "integer",
+                  "description": "Department ID (`employee_department.id`) in the token's firm. Numeric strings are accepted."
+                }
+              }
+            }
+          }
+        }
+      },
+      "DeleteDepartmentResponse": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Department deleted successfully` on success, `Error` on failure."
+          },
+          "error": {
+            "type": "string",
+            "description": "Present only on failure (absent when the failure has no message, see examples)."
+          }
+        }
+      }
+    }
+  }
+}

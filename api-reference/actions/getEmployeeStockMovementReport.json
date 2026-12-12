@@ -1,0 +1,237 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getEmployeeStockMovementReport",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getEmployeeStockMovementReport`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Get Employee Stock Movement Report",
+        "description": "Returns, per item and godown, the opening, inward, outward and closing quantity of material issued to one employee through Material Issue (with and without requisition) and Material Issue Return vouchers.\n\nNo authentication: the handler checks no token, header or credential. Anyone who can reach the server can call it.\n\nOpening = signed sum before `from_date`; Inward = rows with `cr_dr` = 1 between the dates; Outward = rows with `cr_dr` = -1 between the dates; Closing = Opening + Inward - Outward. Item `In House Consumption` is excluded. Rows are grouped by employee, *for usage of* value, godown and item.\n\n`employee` is compared for equality with the employee's ledger name (escaped literal). `Date` in every row is `to_date`.\n\nIf the report query fails, the service returns a row with only an `Error` key; the handler then fails formatting its `Date` and the response is `{\"message\":\"error\"}` with no `error` text.\n\nThe servlet never calls `response.setStatus` for this action, so every outcome, including errors, is HTTP 200; check `message`/`error` in the body.\n\nHandler: `APIServlet.java` → `AppAPI.getEmployeeStockMovementReport` → `RPCReportServiceImpl.getEmployeeStockMovementReportVR`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getEmployeeStockMovementReport"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmployeeStockMovementRequest"
+              },
+              "example": {
+                "firmName": "Demo Textiles",
+                "from_date": "01/11/2026",
+                "to_date": "30/11/2026",
+                "employee": "Ramesh Patel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Report rows (possibly empty), or an error envelope (still HTTP 200).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/EmployeeStockMovementResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorResponse"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Rows",
+                    "value": {
+                      "message": "Success",
+                      "data": [
+                        {
+                          "Employee": "Ramesh Patel",
+                          "For_Usage_Of": null,
+                          "Item": "Safety Gloves",
+                          "Opening": 2,
+                          "Inward": 10,
+                          "Outward": 1,
+                          "Closing": 11,
+                          "Godown": "Main Godown",
+                          "FirmID": 12,
+                          "Date": "30/11/2026"
+                        }
+                      ]
+                    }
+                  },
+                  "badFirm": {
+                    "summary": "Unknown firm",
+                    "value": {
+                      "error": "Invalid firmName: Demo",
+                      "message": "error"
+                    }
+                  },
+                  "badDates": {
+                    "summary": "Bad dates",
+                    "value": {
+                      "error": "Invalid from/to date:2026-11-01 - 2026-11-30",
+                      "message": "error"
+                    }
+                  },
+                  "queryFailed": {
+                    "summary": "Report query failed",
+                    "value": {
+                      "message": "error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Inventory & Stock"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "EmployeeStockMovementRequest": {
+        "type": "object",
+        "required": [
+          "firmName",
+          "from_date",
+          "to_date",
+          "employee"
+        ],
+        "properties": {
+          "firmName": {
+            "type": "string",
+            "description": "Exact firm name (`acc_firm_core.name`)."
+          },
+          "from_date": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`."
+          },
+          "to_date": {
+            "type": "string",
+            "description": "`dd/MM/yyyy`; must not be before `from_date`."
+          },
+          "employee": {
+            "type": "string",
+            "description": "Employee ledger name, matched exactly."
+          }
+        }
+      },
+      "EmployeeStockMovementResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "Employee": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "For_Usage_Of": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "Item": {
+                  "type": "string"
+                },
+                "Opening": {
+                  "type": "number"
+                },
+                "Inward": {
+                  "type": "number"
+                },
+                "Outward": {
+                  "type": "number"
+                },
+                "Closing": {
+                  "type": "number"
+                },
+                "Godown": {
+                  "type": "string"
+                },
+                "FirmID": {
+                  "type": "number",
+                  "description": "Firm id, read as a double (prints as an integer)."
+                },
+                "Date": {
+                  "type": "string",
+                  "description": "`to_date` as `dd/MM/yyyy`."
+                }
+              }
+            }
+          }
+        }
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "description": "Failure envelope. `error` is the exception text; it is omitted when the exception had no message (for example a NullPointerException).",
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Error text. Omitted when the underlying exception message is null."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "error"
+            ]
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,213 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "appGetRollDetailsForFolding",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `appGetRollDetailsForFolding`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "Get Greige Roll Details for Folding",
+        "description": "Looks up a doffed greige roll for the folding screen: roll meter and weight, design, the first taka number, the greige production date, and the list of designs the roll can be folded into.\n\nNo token: `userName` must exist in `users` (any firm), but no password is checked.\n\n`designLedgerIdToNameMap` lists dyed-fabric and coated-item designs when the roll's design is one of those, otherwise weaving and warp-knit designs, filtered by `designFilter` (SQL `LIKE '%<designFilter>%'`, escaped). The roll's own design is always added.\n\nSide effect: when `deleteTakaCache` is `true` (case-insensitive), deletes this user's draft taka rows for the roll from `folding_taka_details` and commits (a failure there is rolled back and ignored). The parameter must be present; any other value skips the delete.\n\nResponse is JSON printed with `Content-Type: text/html;charset=UTF-8` (the branch does not set a JSON content type). Status is always 200; errors are reported in the body. The handler never closes its DB connection (no `finally`).\n\nHandler: `APIServlet.java` → `AppAPI.getRollDetailsForFolding`.\n\nPOST with the same query/form parameters also works: the servlet handles GET and POST identically.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "appGetRollDetailsForFolding"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          },
+          {
+            "name": "rollNo",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Greige roll number, resolved by `KnittingServiceImpl.getMeterFromRollNo`."
+          },
+          {
+            "name": "firmName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Firm name (`acc_firm_core.name`)."
+          },
+          {
+            "name": "userName",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "ERP user name; must exist in `users`. Also the owner of the draft taka rows deleted when `deleteTakaCache` is `true`."
+          },
+          {
+            "name": "deleteTakaCache",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Must be present (else `Invalid Parameter passed : deleteTakaCache`). `true` (case-insensitive) deletes the user's draft taka rows for the roll; any other value does not."
+          },
+          {
+            "name": "designFilter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Optional substring filter on design names in `designLedgerIdToNameMap`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success (`message` = `Success`, `data`) or error.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/FoldingRollSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorEnvelope"
+                    }
+                  ]
+                },
+                "examples": {
+                  "ok": {
+                    "summary": "Roll found",
+                    "value": {
+                      "message": "Success",
+                      "data": {
+                        "rollMeter": "112.500",
+                        "rollWeight": "24.310",
+                        "designNo": "D-1045",
+                        "taka_no": "M12-57-1",
+                        "GreigeProdDate": "2025-03-12",
+                        "designLedgerIdToNameMap": {
+                          "7712": "D-1045",
+                          "7713": "D-1046"
+                        }
+                      }
+                    }
+                  },
+                  "noRoll": {
+                    "summary": "Roll not found or not doffed",
+                    "value": {
+                      "error": "Roll No not found. Please Enter appropriate roll no Or Roll is not Doffed yet.",
+                      "message": "Roll No not found. Please Enter appropriate roll no Or Roll is not Doffed yet."
+                    }
+                  },
+                  "noUser": {
+                    "summary": "Unknown user",
+                    "value": {
+                      "error": "Invalid User : ravi",
+                      "message": "Invalid User : ravi"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Weaving & Production"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "FoldingRollSuccess": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "rollMeter": {
+                "type": "string",
+                "description": "Roll meter."
+              },
+              "rollWeight": {
+                "type": "string",
+                "description": "Roll weight."
+              },
+              "designNo": {
+                "type": "string",
+                "description": "Roll's design."
+              },
+              "taka_no": {
+                "type": "string",
+                "description": "`<rollNo>-1`, where rollNo is the roll number returned by the lookup."
+              },
+              "GreigeProdDate": {
+                "type": "string",
+                "description": "Greige production date as returned by the lookup (the save action parses it as `yyyy-MM-dd`)."
+              },
+              "designLedgerIdToNameMap": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "Design ledger id → design name."
+              }
+            }
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "description": "`error` and `message` carry the same text, e.g. `Invalid firm : <name>`, `Invalid User : <name>`, `Invalid Parameter passed : deleteTakaCache`, `Roll No not found. ...`, `error <exception message>`.",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "message"
+        ]
+      }
+    }
+  }
+}

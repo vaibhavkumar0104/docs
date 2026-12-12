@@ -1,0 +1,264 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "updateEmployeeDetails",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `updateEmployeeDetails`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Update Employee Details",
+        "description": "Updates personal, joining/leaving, bank and document details of one employee, found by `empCode` in the token's firm.\n\n**Auth:** ERP JWT (`Authorization` header). No permission string is checked.\n\n**Always 200:** the servlet does not set a status for this action, so errors are returned with HTTP 200 and an `error` field.\n\n**Which fields change:**\n- Personal fields (`mobileNo`, `emailId`, `address`, `PAN`, `panName`, `aadharNo`, `aadharName`, `fatherName`, `resignReason`) are updated only when the key is present. An empty string overwrites the column with an empty string. A JSON `null` is read as the text `null` and stored as that text.\n- Date fields (`dateOfBirth`, `dateOfJoining`, `dateOfLeaving`, `resignSubmissionDate`) are parsed as `yyyy-MM-dd` (lenient) and updated only when present and non-empty. An unparseable value fails the whole request.\n- `dateOfLeaving` also sets `status = 'Resigned'`; `dateOfJoining` also sets `status = 'Active'`. Both assignments go into one UPDATE with the joining one last, so when both are sent the status ends up `Active` (MySQL applies single-table UPDATE assignments left to right).\n- `modified_by` (token user) and `modified_on` are always set.\n\n**Replaced on every call, even when the related fields are omitted:**\n- **Attachments, photo and CV:** every existing `attachment_detail` row of the employee and its `uploads` row is deleted, and `photo_id` / `cv_id` are cleared. Only the `photo`, `cv` and `attachments` sent in this request are saved back. Omitting them removes the employee's existing documents. Stored files (R2) of deleted uploads are removed after the commit if no other row references them.\n- **Bank details:** all `bank_detail_of_employee` rows of the employee are deleted. One new row is inserted only if at least one of `bankName`, `bankAccountNo`, `bankAccountName`, `IFSC` is non-blank; other bank columns (address, prepaid card, etc.) are not carried over. Errors in this bank step are printed and ignored.\n\nFiles are Base64 (standard alphabet, no `data:` prefix, no line breaks); an invalid string fails the request. Each file becomes an `uploads` row; when the storage type is NAS, a failed NAS upload fails the request.\n\n**Transaction:** everything above runs in one transaction, committed at the end and rolled back on any error (except that the bank-detail step swallows its own errors).\n\nHandler: `APIServlet.java` → `AppAPI.updateEmployeeDetails` → `MasterServiceImpl.updateEmployeeDetails`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "updateEmployeeDetails"
+              ]
+            },
+            "description": "Selects the operation. Matched case-insensitively by the server."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateEmployeeDetailsRequest"
+              },
+              "example": {
+                "empCode": "E1023",
+                "mobileNo": "9876543210",
+                "emailId": "ravi.patel@example.com",
+                "address": "12 Ring Road, Surat",
+                "dateOfBirth": "1990-06-14",
+                "bankName": "State Bank of India",
+                "bankAccountNo": "30212345678",
+                "bankAccountName": "Ravi Patel",
+                "IFSC": "SBIN0001234",
+                "photo": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+                "photoFileName": "ravi.png"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "HTTP 200 for both outcomes. Success has only `message`; failure has `error` and `message: \"Error\"`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateEmployeeDetailsResponse"
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Employee updated",
+                    "value": {
+                      "message": "Employee details updated successfully."
+                    }
+                  },
+                  "notFound": {
+                    "summary": "No employee with that code in the firm",
+                    "value": {
+                      "error": "Employee with emp_code 'E1023' not found in this firm!",
+                      "message": "Error"
+                    }
+                  },
+                  "missingCode": {
+                    "summary": "empCode missing",
+                    "value": {
+                      "error": "empCode is required!",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Authorization header missing",
+                    "value": {
+                      "error": "Error: Authorization header is missing or empty.",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "HR - Employees"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The token must carry `companyErpShortCode` and `MobileNumber`; the firm and user are taken from it. The `Bearer ` prefix is optional: the server strips it if present."
+      }
+    },
+    "schemas": {
+      "UpdateEmployeeDetailsRequest": {
+        "type": "object",
+        "required": [
+          "empCode"
+        ],
+        "properties": {
+          "empCode": {
+            "type": "string",
+            "description": "Employee code (`employee.emp_code`) in the token's firm. Required, non-empty."
+          },
+          "dateOfBirth": {
+            "type": "string",
+            "description": "`yyyy-MM-dd`. Updates `dob`."
+          },
+          "dateOfJoining": {
+            "type": "string",
+            "description": "`yyyy-MM-dd`. Updates `doj` and sets status `Active`."
+          },
+          "dateOfLeaving": {
+            "type": "string",
+            "description": "`yyyy-MM-dd`. Updates `dol` and sets status `Resigned` (overridden by `Active` if `dateOfJoining` is also sent)."
+          },
+          "resignSubmissionDate": {
+            "type": "string",
+            "description": "`yyyy-MM-dd`. Updates `resign_submission_date`."
+          },
+          "resignReason": {
+            "type": "string",
+            "description": "Updates `resign_reason`."
+          },
+          "mobileNo": {
+            "type": "string",
+            "description": "Updates `mobile`."
+          },
+          "emailId": {
+            "type": "string",
+            "description": "Updates `email_id`."
+          },
+          "address": {
+            "type": "string",
+            "description": "Updates `address`."
+          },
+          "PAN": {
+            "type": "string",
+            "description": "Updates `pan`."
+          },
+          "panName": {
+            "type": "string",
+            "description": "Updates `pan_name`."
+          },
+          "aadharNo": {
+            "type": "string",
+            "description": "Updates `aadhar_no`."
+          },
+          "aadharName": {
+            "type": "string",
+            "description": "Updates `aadhar_name`."
+          },
+          "fatherName": {
+            "type": "string",
+            "description": "Updates `fathername`."
+          },
+          "bankName": {
+            "type": "string",
+            "description": "Bank name for the replacement bank row."
+          },
+          "bankAccountNo": {
+            "type": "string",
+            "description": "Account number for the replacement bank row."
+          },
+          "bankAccountName": {
+            "type": "string",
+            "description": "Account holder name for the replacement bank row."
+          },
+          "IFSC": {
+            "type": "string",
+            "description": "IFSC for the replacement bank row."
+          },
+          "photo": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "description": "Photo file, Base64. Saved as an upload described `Employee Photo` and set as `photo_id`."
+          },
+          "photoFileName": {
+            "type": "string",
+            "description": "File name stored with the photo."
+          },
+          "cv": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "description": "CV file, Base64. Saved as an upload described `Employee CV` and set as `cv_id`."
+          },
+          "cvFileName": {
+            "type": "string",
+            "description": "File name stored with the CV."
+          },
+          "attachments": {
+            "type": "array",
+            "description": "Extra documents. Entries with an empty or missing `file` are skipped.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "contentEncoding": "base64",
+                  "description": "File content, Base64."
+                },
+                "fileName": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string",
+                  "description": "Upload description. Defaults to `fileName`, then to `Attachment`."
+                }
+              }
+            }
+          }
+        }
+      },
+      "UpdateEmployeeDetailsResponse": {
+        "type": "object",
+        "required": [
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "`Employee details updated successfully.` on success, `Error` on failure."
+          },
+          "error": {
+            "type": "string",
+            "description": "Present only on failure: the exception message."
+          }
+        }
+      }
+    }
+  }
+}
