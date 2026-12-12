@@ -11,19 +11,51 @@ There is no fixed server: you type the ERP address yourself.
 
 1. Open any API page in the **API reference** tab and click **Try it**.
 2. In the panel that opens, find the **Server** section and the **baseUrl** field.
-3. Replace the placeholder `https://your-erp-host/erp` with your ERP's address, without a trailing slash. To change or remove it, edit or clear the field.
+3. Replace the placeholder `https://your-erp-host/erp` with the bridge address, `http://localhost:8010/erp` (see below), without a trailing slash. To change or remove it, edit or clear the field. The value is remembered in your browser and used on every API page.
 4. Fill in the other fields and click **Send**.
 
 The request is sent to `<baseUrl>/APIServlet?action=<action>`, and the cURL example on the right updates to match.
 
-## Which servers work
+## Start the ERP bridge
 
-Try it sends requests through Mintlify's playground proxy, which only allows **public `https://` addresses**. It refuses:
+**Try it** sends requests straight from your browser. The ERP does not send the CORS headers a browser needs, so you run a small **bridge** on your machine that forwards requests to your ERP and adds those headers. It uses only Node.js, so there is nothing to install.
 
-- `http://` addresses
-- private network addresses such as `192.168.x.x`, `10.x.x.x`, `172.16–31.x.x` and `127.0.0.1`/`localhost`
+<Steps>
+  <Step title="Start the docs and the bridge">
+    In one terminal, start the docs as in [Running locally](/guides/running). In a second terminal, from the repository root:
 
-So an ERP on your local network or on plain `http://` **cannot** be tested with Try it, on the published site or in `mint dev`. To test it, use the **cURL** example shown on each page from a machine on the same network, or a tool such as Postman.
+    ```bash
+    node tools/erp-bridge.mjs --target http://<erp-host>:<port>
+    ```
+
+    For example, for an ERP at `http://<erp-host>:9999/erp`, use `--target http://<erp-host>:9999`. The bridge prints:
+
+    ```
+    ERP bridge: http://localhost:8010  ->  http://<erp-host>:9999
+    In Try it, set baseUrl to: http://localhost:8010/erp
+    ```
+  </Step>
+  <Step title="Point Try it at the bridge">
+    On any API page, click **Try it** and set **Server → baseUrl** to `http://localhost:8010/erp`. Fill in the fields and click **Send**. Each request is logged in the bridge's terminal.
+  </Step>
+  <Step title="Stop">
+    Press `Ctrl+C` in the bridge's terminal.
+  </Step>
+</Steps>
+
+Options:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--target` | required | ERP address (scheme, host, port), `http://` or `https://`. Every request goes there. |
+| `--port` | `8010` | Port the bridge listens on. |
+| `--host` | `127.0.0.1` | Address the bridge listens on. Leave it on `127.0.0.1` so the bridge is reachable only from your own machine. |
+
+The same settings can be given as environment variables `ERP_BRIDGE_TARGET`, `ERP_BRIDGE_PORT` and `ERP_BRIDGE_HOST`.
+
+<Note>
+  The bridge works with any ERP the machine can reach, including ones on your local network and plain `http://`. Without it, Try it fails for every ERP, because no ERP server sends CORS headers. The **cURL** example on each page always works without the bridge.
+</Note>
 
 ## Authentication
 
