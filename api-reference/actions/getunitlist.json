@@ -1,0 +1,174 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "getunitlist",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `getunitlist`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "get": {
+        "summary": "List Unit Names",
+        "description": "Returns the names of all active units of measure (`units.status = 1`).\n\nReads no parameters other than `action`; POST works the same because the servlet handles GET and POST identically.\n\n**Auth:** inline JWT check (see the security scheme). No permission check. Read-only.\n\n**Firm:** the token's `companyErpShortCode` must match a firm shortcode, otherwise the request fails with `Invalid firm.`. The firm is only checked for existence: the `units` table has no firm column, so every firm gets the same list.\n\nThe list is in database order (no `ORDER BY`). When no active unit exists, the handler throws `Data not found`, so an empty result is reported as an error object, not as an empty list.\n\n**Action name is case-sensitive:** the servlet matches it with `equals`, unlike most actions. Any other casing, such as `getUnitList`, matches no branch and returns HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.getunitlist`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "getunitlist"
+              ]
+            },
+            "description": "Selects the operation. Matched case-sensitively by the server: send exactly `getunitlist`."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200; success and failure are distinguished by the body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/UnitListResponse"
+                    },
+                    {
+                      "$ref": "#/components/schemas/UnitListError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Units found",
+                    "value": {
+                      "message": "Successfully get Unit List",
+                      "data": [
+                        "Pcs",
+                        "Mtr",
+                        "Kg"
+                      ]
+                    }
+                  },
+                  "noData": {
+                    "summary": "No active unit",
+                    "value": {
+                      "error": "Data not found",
+                      "message": "System error occur during get Unit List"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "No `Bearer ` token",
+                    "value": {
+                      "error": "Token not found",
+                      "message": "System error occur during get Unit List"
+                    }
+                  },
+                  "expired": {
+                    "summary": "Token expired",
+                    "value": {
+                      "error": "Error : Token is expired ! ",
+                      "message": "System error occur during get Unit List"
+                    }
+                  },
+                  "noShortCode": {
+                    "summary": "Token has no companyErpShortCode",
+                    "value": {
+                      "error": "Error: companyErpShortCode parameter is not found in Token!",
+                      "message": "System error occur during get Unit List"
+                    }
+                  },
+                  "invalidFirm": {
+                    "summary": "Shortcode not found",
+                    "value": {
+                      "error": "Invalid firm :ACME",
+                      "message": "Invalid firm."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "tags": [
+          "Masters"
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "ERP JWT. The header must start with `Bearer ` (any other form is treated as no token). Signature and `exp` are checked. Only `companyErpShortCode` is used (firm shortcode); no user lookup is done."
+      }
+    },
+    "schemas": {
+      "UnitListResponse": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Successfully get Unit List"
+            ]
+          },
+          "data": {
+            "type": "array",
+            "description": "`units.name` of every unit with `status = 1`.",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "UnitListError": {
+        "type": "object",
+        "required": [
+          "error",
+          "message"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "`Token not found`, `Error : <token check message>`, `Error: companyErpShortCode parameter is not found in Token!`, `Data not found`, `Invalid firm :<shortcode>`, or a database error message."
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "System error occur during get Unit List",
+              "Invalid firm."
+            ]
+          }
+        }
+      }
+    }
+  }
+}
