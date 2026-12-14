@@ -1,0 +1,193 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ERPAuthenticate",
+    "version": "1.0.0",
+    "description": "MobiOffice ERP APIServlet action `ERPAuthenticate`.",
+    "license": {
+      "name": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "{baseUrl}",
+      "description": "Your ERP base URL",
+      "variables": {
+        "baseUrl": {
+          "default": "https://your-erp-host/erp",
+          "description": "Your ERP base URL, for example https://your-erp-host/erp (no trailing slash)"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/APIServlet": {
+      "post": {
+        "summary": "Save Token for ERP User",
+        "description": "Stores a MobiOffice JWT on an ERP user: sets `users.token` to `Token` on every user row whose `user_name` equals `Username`. There is no firm filter, so a user name that exists in several firms is updated in all of them. `users.token` is what the ERP's token login looks the user up by (`AuthServiceImpl.getUserUsingToken`).\n\nThis does not log in, create a session or return user details: the only success response is `{\"message\":\"Success\",\"data\":\"Success\"}`.\n\n**Auth:** a JWT in the body (`Token`), not in a header. Any token that passes the signature and `exp` checks is accepted. No permission check.\n\n**Body reading.** The body is parsed first; an empty or invalid JSON body fails with `{\"message\":\"Error\",\"error\":<parser message>}`, for example `A JSONObject text must begin with '{' at character 0`. Then `Username` and `Token` are read; each must be present and non-empty. Numbers are accepted and used as text. A JSON `null` is read as the text `\"null\"`, so it passes the non-empty check.\n\n**Token check** (`validateJWTTokenExpiry`): failure returns the check's message as `error`: `Invalid Token, Token is not verified ! `, `Token is expired ! `, or `Error : <parser message>` for a malformed token. A signed token without an `exp` claim fails with `Error : null`.\n\n**Update:** no matching user gives `User not exist !`; a database failure gives `Error : <database message>`.\n\nEvery failure is HTTP 200 with `message` `Error`.\n\n**Action name is case-sensitive:** the servlet matches it with `equals`, unlike most actions. Any other casing, such as `erpauthenticate`, matches no branch and returns HTTP 200 with an empty body.\n\nHandler: `APIServlet.java` → `AppAPI.ERPAuthenticate`.",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ERPAuthenticate"
+              ]
+            },
+            "description": "Selects the operation. Matched case-sensitively by the server: send exactly `ERPAuthenticate`."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ERPAuthenticateRequest"
+              },
+              "example": {
+                "Username": "amit",
+                "Token": "eyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE3OTk5OTk5OTl9.signature"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Always HTTP 200; success and failure are distinguished by the body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ERPAuthenticateSuccess"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ERPAuthenticateError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "summary": "Token stored",
+                    "value": {
+                      "message": "Success",
+                      "data": "Success"
+                    }
+                  },
+                  "invalidJson": {
+                    "summary": "Empty or invalid body",
+                    "value": {
+                      "error": "A JSONObject text must begin with '{' at character 0",
+                      "message": "Error"
+                    }
+                  },
+                  "noUsername": {
+                    "summary": "Username missing or empty",
+                    "value": {
+                      "error": "Error : Username parameter not found!",
+                      "message": "Error"
+                    }
+                  },
+                  "noToken": {
+                    "summary": "Token missing or empty",
+                    "value": {
+                      "error": "Error : Token parameter not found.",
+                      "message": "Error"
+                    }
+                  },
+                  "notVerified": {
+                    "summary": "Signature check failed",
+                    "value": {
+                      "error": "Invalid Token, Token is not verified ! ",
+                      "message": "Error"
+                    }
+                  },
+                  "expired": {
+                    "summary": "Token expired",
+                    "value": {
+                      "error": "Token is expired ! ",
+                      "message": "Error"
+                    }
+                  },
+                  "noUser": {
+                    "summary": "No user with that user name",
+                    "value": {
+                      "error": "User not exist !",
+                      "message": "Error"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [],
+        "tags": [
+          "Firm & Session"
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ERPAuthenticateRequest": {
+        "type": "object",
+        "required": [
+          "Username",
+          "Token"
+        ],
+        "properties": {
+          "Username": {
+            "type": "string",
+            "description": "ERP user name (`users.user_name`). Key is case-sensitive."
+          },
+          "Token": {
+            "type": "string",
+            "description": "MobiOffice JWT to store in `users.token`. Its signature and `exp` are checked. Key is case-sensitive."
+          }
+        }
+      },
+      "ERPAuthenticateSuccess": {
+        "type": "object",
+        "required": [
+          "message",
+          "data"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          },
+          "data": {
+            "type": "string",
+            "enum": [
+              "Success"
+            ]
+          }
+        }
+      },
+      "ERPAuthenticateError": {
+        "type": "object",
+        "required": [
+          "error",
+          "message"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "enum": [
+              "Error"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -14,43 +14,17 @@
         "tab": "Guides",
         "groups": [
           {
+            "group": "Getting started",
+            "pages": [
+              "index"
+            ]
+          },
+          {
             "group": "Setup",
             "pages": [
               "guides/installation",
               "guides/running",
               "guides/testing"
-            ]
-          },
-          {
-            "group": "Getting started",
-            "pages": [
-              "index",
-              "quickstart",
-              "development"
-            ]
-          },
-          {
-            "group": "Customization",
-            "pages": [
-              "essentials/settings",
-              "essentials/navigation"
-            ]
-          },
-          {
-            "group": "Writing content",
-            "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
-            ]
-          },
-          {
-            "group": "AI tools",
-            "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
             ]
           }
         ]
@@ -80,6 +54,7 @@
               "api-reference/endpoint/getItemGroupMaster",
               "api-reference/endpoint/getIMItemGroupByGodown",
               "api-reference/endpoint/getitemlistformobifix",
+              "api-reference/endpoint/getunitlist",
               "api-reference/endpoint/getItemTypeMaster",
               "api-reference/endpoint/getMachineDetails"
             ]
@@ -244,6 +219,7 @@
             "group": "Firm & Session",
             "pages": [
               "api-reference/endpoint/createFirm",
+              "api-reference/endpoint/ERPAuthenticate",
               "api-reference/endpoint/getFirmDetailsByFirmId",
               "api-reference/endpoint/logout"
             ]

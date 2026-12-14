@@ -1,43 +1,57 @@
-# Mintlify Starter Kit
+# MobiOfficeHQ ERP API docs
 
-Use the starter kit to get your docs deployed and ready to customize.
+API reference for all 118 actions of the MobiOffice ERP `APIServlet`, built with [Mintlify](https://mintlify.com). Each API page has a **Try it** panel that sends a real request to an ERP you choose.
 
-Click the green **Use this template** button at the top of this repo to copy the Mintlify starter kit. The starter kit contains examples with
+## Contents
 
-- Guide pages
-- Navigation
-- Customizations
-- API reference pages
-- Use of popular components
+| Path | What |
+|---|---|
+| `index.mdx` | Home page |
+| `guides/` | Setup guides: installation, running locally, testing APIs |
+| `api-reference/introduction.mdx` | How the servlet, auth and responses work |
+| `api-reference/actions/<action>.json` | One OpenAPI spec per ERP action |
+| `api-reference/endpoint/<action>.mdx` | The page for each action (points at its spec) |
+| `docs.json` | Site config and sidebar navigation |
+| `downloads/MobiOfficeHQ-API-Docs-Setup-Guide.pdf` | Printable setup guide: install, run and check |
+| `tools/erp-bridge.mjs` | Local bridge so Try it can reach an ERP on your network |
+| `tools/check-erp-actions.mjs` | Lists ERP actions that are new, removed or changed compared with the docs |
 
-**[Follow the full quickstart guide](https://starter.mintlify.com/quickstart)**
+## Run locally
 
-## Development
+Requires Node.js 20.17 or later (an LTS version, not 25). From the repository root, where `docs.json` is:
 
-Install the [Mintlify CLI](https://www.npmjs.com/package/mint) to preview your documentation changes locally. To install, use the following command:
-
+```bash
+npm i -g mint && mint dev
+# or, without a global install (recommended on Ubuntu/Debian):
+corepack pnpm@9 dlx mint@latest dev
 ```
-npm i -g mint
+
+Open `http://localhost:3000`. If a page shows 404, check that you started it in the folder that contains `docs.json`.
+
+## Test the APIs (Try it)
+
+The ERP sends no CORS headers, so the browser cannot call it directly. Start the bridge, pointing it at your ERP:
+
+```bash
+node tools/erp-bridge.mjs --target http://<erp-host>:<port>
 ```
 
-Run the following command at the root of your documentation, where your `docs.json` is located:
+Then set **baseUrl** in Try it to `http://localhost:8010/erp`. See `guides/testing.mdx` or the PDF for details and troubleshooting. Try it sends real requests: use a test firm.
 
+## Keep the docs in step with the ERP
+
+```bash
+node tools/check-erp-actions.mjs --fetch
 ```
-mint dev
-```
 
-View your local preview at `http://localhost:3000`.
+It reads the ERP repository read-only (`git show` on `origin/main`; by default the ERP repo is expected at `../erp`, or pass `--erp <path>`), and lists:
 
-## Publishing changes
+- actions in the ERP with no spec here,
+- specs here for actions the ERP no longer has,
+- commits to `APIServlet.java` since the docs were last synced (`tools/erp-sync.json`).
 
-Install our GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app) to propagate changes from your repo to your deployment. Changes are deployed to production automatically after pushing to the default branch.
+After updating the docs, run it with `--mark` to record the new sync point. Changes inside handler methods (`AppAPI.java`) are not detected.
 
-## Need help?
+## Publishing
 
-### Troubleshooting
-
-- If your dev environment isn't running: Run `mint update` to ensure you have the most recent version of the CLI.
-- If a page loads as a 404: Make sure you are running in a folder with a valid `docs.json`.
-
-### Resources
-- [Mintlify documentation](https://mintlify.com/docs)
+Pushing to `main` deploys to production automatically through the Mintlify GitHub app. There is no staging branch. Pages are also edited in the Mintlify web editor, which commits straight to `main`, so pull before you edit.
